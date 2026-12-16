@@ -1,0 +1,17 @@
+{% extends "portal/base.html" %}
+{% block title %}Personal Profile{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">STUDENT MANAGEMENT</p><h1>Personal Data / Profile</h1><p class="muted mb-0">Review your student information and update permitted contact details.</p></div></div>
+<div class="card portal-card mb-4"><div class="student-banner"><span class="student-avatar">{{ student.user.first_name|first }}{{ student.user.last_name|first }}</span><div><h2>{{ student.user.get_full_name }}</h2><p>{{ student.student_number }} <span>·</span> {{ student.program.name }}</p></div><span class="status-pill">{{ student.admission_status }}</span></div>
+<div class="info-grid">
+  <div class="info-item"><small>Student ID</small><strong>{{ student.student_number }}</strong></div><div class="info-item"><small>Full name</small><strong>{{ student.user.get_full_name }}</strong></div>
+  <div class="info-item"><small>Email address</small><strong>{{ student.user.email }}</strong></div><div class="info-item"><small>Contact number</small><strong>{{ student.contact_number|default:"Not provided" }}</strong></div>
+  <div class="info-item"><small>Program</small><strong>{{ student.program.name }} ({{ student.program.code }})</strong></div><div class="info-item"><small>Year level / Section</small><strong>{{ student.year_level_label }} · {{ student.section }}</strong></div>
+  <div class="info-item"><small>Admission status</small><strong>{{ student.admission_status }}</strong></div><div class="info-item"><small>Academic year / Semester</small><strong>{% if semester %}{{ semester.academic_year }} · {{ semester.get_term_display }}{% else %}Not currently set{% endif %}</strong></div>
+  <div class="info-item"><small>Address</small><strong>{{ student.address|default:"Not provided" }}</strong></div><div class="info-item"><small>Guardian</small><strong>{{ student.guardian_name|default:"Not provided" }}{% if student.guardian_contact %} · {{ student.guardian_contact }}{% endif %}</strong></div>
+</div></div>
+<div class="card portal-card"><div class="card-heading"><div><h2>Update contact information</h2><p>Academic records such as your name, program, and student ID are maintained by the Registrar.</p></div></div>
+<form method="post" class="form-grid">{% csrf_token %}
+{% for field in form %}<div class="form-field {% if field.name == 'address' %}span-2{% endif %}"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>{% endfor %}
+<div class="span-2"><button class="btn btn-maroon" type="submit"><i class="fa-regular fa-floppy-disk me-1"></i> Save Changes</button></div></form></div>
+{% endblock %}

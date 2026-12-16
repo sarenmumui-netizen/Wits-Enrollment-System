@@ -1,0 +1,6 @@
+{% extends "portal/base.html" %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">STUDENT SERVICES</p><h1>Notifications</h1><p class="muted mb-0">Enrollment reminders and important updates for your account.</p></div></div>
+<div class="card portal-card">{% for item in notifications %}<div class="notification-row {% if not item.is_read %}unread{% endif %}"><span class="notification-icon"><i class="fa-regular fa-bell"></i></span><div class="notification-copy"><h3>{{ item.title }}</h3><p>{{ item.body }}</p><small>{{ item.created_at|date:"M d, Y · g:i A" }}</small></div>{% if not item.is_read %}<form method="post" action="{% url 'notification-read' item.pk %}">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm" type="submit">Mark as read</button></form>{% else %}<span class="read-label">Read</span>{% endif %}</div>{% empty %}<div class="empty-state"><i class="fa-regular fa-bell-slash"></i><p>You’re all caught up. No notifications.</p></div>{% endfor %}</div>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "portal/base.html" %}
+{% block title %}Schedule of Classes{% endblock %}
+{% block content %}
+<div class="page-heading reference-heading"><h1>Schedule of Classes</h1><div class="breadcrumb-line">Student Tools <span>/</span> <strong>Schedule of Classes</strong></div></div>
+<div class="schedule-filters"><form method="get" class="schedule-filter-form"><div class="schedule-filter-pair"><label for="year">Academic Year</label><select class="form-select" id="year" name="year">{% for academic_year in years %}<option value="{{ academic_year.id }}" {% if selected_year == academic_year.id|stringformat:"s" %}selected{% endif %}>{{ academic_year.label }}</option>{% empty %}<option value="">No enrolled terms</option>{% endfor %}</select></div><div class="schedule-filter-pair"><label for="term">Term</label><select class="form-select" id="term" name="term">{% for value,label in term_choices %}<option value="{{ value }}" {% if selected_term == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div><button class="btn btn-maroon" type="submit">SEARCH</button></form></div>
+<section class="card portal-card schedule-card">
+<div class="table-wrap"><table class="table portal-table"><thead><tr><th>Course Code</th><th>Course Title</th><th>Section</th><th>Credited Units</th><th>Lec/Lab</th><th>Lec Hours</th><th>Lab Hours</th><th>Day</th><th>Time</th><th>Room</th><th>Cluster</th><th>Mode of Delivery</th><th>Faculty</th><th>Remarks</th></tr></thead><tbody>
+{% for item in rows %}{% for meeting in item.section.schedules.all %}<tr><td>{{ item.section.subject.code }}</td><td>{{ item.section.subject.title }}</td><td>{{ item.section.code }}</td><td>{{ item.section.subject.total_units|floatformat:1 }}</td><td>{{ meeting.session_type }}</td><td>{% if meeting.session_type == "Lecture" %}{{ meeting.duration_hours }} hr{% else %}—{% endif %}</td><td>{% if meeting.session_type == "Laboratory" %}{{ meeting.duration_hours }} hr{% else %}—{% endif %}</td><td>{{ meeting.get_day_display }}</td><td>{{ meeting.starts_at|time:"g:i A" }}–{{ meeting.ends_at|time:"g:i A" }}</td><td>{{ meeting.room }}</td><td>{{ item.section.cluster }}</td><td>{{ item.section.mode_of_delivery }}</td><td>{{ item.section.faculty.get_full_name|default:"TBA" }}</td><td>{{ item.section.remarks|default:"—" }}</td></tr>{% empty %}<tr><td>{{ item.section.subject.code }}</td><td>{{ item.section.subject.title }}</td><td>{{ item.section.code }}</td><td>{{ item.section.subject.total_units }}</td><td colspan="10">Schedule to be announced</td></tr>{% endfor %}{% empty %}<tr><td colspan="14" class="text-center text-muted py-5">No classes are registered for this term.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="plot"><div class="card-heading"><h2>Plotted Schedule</h2><button class="btn btn-outline-secondary btn-sm" type="button" onclick="window.print()"><i class="fa-solid fa-print me-1"></i>Print</button></div>
+{% if conflicts %}<div class="alert alert-warning"><strong><i class="fa-solid fa-triangle-exclamation me-1"></i>Schedule conflict detected.</strong> Please contact the Registrar before attending.</div>{% endif %}
+<div class="cluster-tabs">
+  {% for cluster in clusters %}<button type="button" class="cluster-tab{% if clusters|length == 1 %} active{% endif %}" data-cluster="{{ cluster }}">Cluster {{ cluster }}</button>{% empty %}<span class="cluster-tab active">Cluster 0</span>{% endfor %}
+</div>
+<div class="weekly-wrap"><div class="weekly-grid">
+<div class="time-head"></div>
+{% for value,day in days %}<div class="day-head">{{ day }}</div>{% endfor %}
+<div class="time-axis"><span>7:00 AM</span><span>8:00 AM</span><span>9:00 AM</span><span>10:00 AM</span><span>11:00 AM</span><span>12:00 PM</span><span>1:00 PM</span><span>2:00 PM</span><span>3:00 PM</span><span>4:00 PM</span><span>5:00 PM</span><span>6:00 PM</span><span>7:00 PM</span><span>8:00 PM</span><span>9:00 PM</span></div>
+{% for day in "0123456" %}<div class="day-column" data-day="{{ forloop.counter0 }}"><div class="day-events">{% for slot in slots %}{% if slot.day == forloop.parentloop.counter0 %}<div class="schedule-event" data-start="{{ slot.start }}" data-end="{{ slot.end }}" data-cluster="{{ slot.section.cluster }}"><strong>{{ slot.subject.code }}</strong><small>{{ slot.meeting.room }} · {{ slot.section.code }}</small></div>{% endif %}{% endfor %}</div></div>{% endfor %}
+</div></div></div>
+</section>
+{% endblock %}

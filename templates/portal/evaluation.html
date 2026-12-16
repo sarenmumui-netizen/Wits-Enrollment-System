@@ -1,0 +1,8 @@
+{% extends "portal/base.html" %}
+{% block title %}Faculty Evaluation{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">STUDENT MANAGEMENT</p><h1>Faculty Evaluation</h1><p class="muted mb-0">Share constructive feedback about faculty assigned to your classes.</p></div></div>
+<div class="card portal-card"><div class="card-heading"><div><h2>Course Evaluation Form</h2><p>Your feedback is for educational demonstration only.</p></div></div>
+{% if form.has_evaluation_options %}<form method="post" class="form-grid evaluation-form">{% csrf_token %}{% for field in form %}<div class="form-field {% if field.name == 'comments' %}span-2{% endif %}"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>{% endfor %}<div class="span-2"><button class="btn btn-maroon" type="submit">Submit Evaluation <i class="fa-solid fa-paper-plane ms-1"></i></button></div></form>{% else %}<div class="empty-state"><i class="fa-regular fa-star"></i><p>Evaluations become available when you are enrolled in a class with an assigned faculty member.</p></div>{% endif %}
+</div>
+{% endblock %}

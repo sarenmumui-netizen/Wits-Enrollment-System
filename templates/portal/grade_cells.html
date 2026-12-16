@@ -1,0 +1,10 @@
+{% if grade %}
+<td>{{ grade.prelim|default_if_none:"" }}</td>
+<td>{{ grade.midterm|default_if_none:"" }}</td>
+<td>{{ grade.prefinal|default_if_none:"" }}</td>
+<td>{{ grade.final|default_if_none:"" }}</td>
+<td>{{ grade.final_grade|default_if_none:"" }}</td>
+{% else %}
+<td></td><td></td><td></td><td></td><td></td>
+{% endif %}
+<td><span class="badge-soft">{{ grade.status|default:"Pending" }}</span></td>

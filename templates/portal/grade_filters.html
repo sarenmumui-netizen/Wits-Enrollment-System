@@ -1,0 +1,3 @@
+    <div class="grades-filter"><label for="year">Academic Year</label><select class="form-select" name="year" id="year">{% for academic_year in years %}<option value="{{ academic_year.id }}" {% if selected_year == academic_year.id|stringformat:"s" %}selected{% endif %}>{{ academic_year.label }}</option>{% empty %}<option value="">No grade history</option>{% endfor %}</select></div>
+    <div class="grades-filter"><label for="term">Term</label><select class="form-select" name="term" id="term">{% for value,label in term_choices %}<option value="{{ value }}" {% if selected_term == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <button class="btn btn-maroon" name="show" value="1" type="submit">Show Grades</button>

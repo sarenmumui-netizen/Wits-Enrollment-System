@@ -1,0 +1,37 @@
+{% extends "portal/base.html" %}
+{% load static %}
+{% block title %}Unofficial Student Portal Demo {% endblock %}
+{% block unauthenticated %}
+<main class="login-page">
+  <div class="login-brand">
+    <img class="login-brand-logo" src="{% static 'portal/img/logo.png' %}" alt="CIT University logo" width="64" height="64">
+    <span><strong>CIT University</strong><strong>Enrollment System</strong></span>
+  </div>
+  <section class="login-card">
+    <div class="login-intro">
+      <h1>WITS <span>Student Portal</span></h1>
+      <p class="login-apply-note">For new enrollees, click <strong>APPLY</strong>.</p>
+      <a class="btn btn-maroon apply-button" href="#application">APPLY</a>
+      <p class="application-period" id="application">The apply button is only enabled during the official application period.</p>
+    </div>
+    <div class="login-form-panel">
+      <p class="login-prompt"><strong>Unofficial demo</strong><br>Use only your local demo account.</p>
+      {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+      <form id="login-form" method="post" autocomplete="off" novalidate>{% csrf_token %}
+        <label class="form-label" for="{{ form.identifier.id_for_label }}">Email Address/ID Number:</label>
+        <div class="portal-input">{{ form.identifier }}</div>
+        {% for error in form.identifier.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+        <label class="form-label password-label" for="{{ form.password.id_for_label }}">Password:</label>
+        <div class="portal-input">{{ form.password }}</div>
+        {% for error in form.password.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+        <div class="login-actions">
+          <button class="btn btn-maroon" type="reset">CLEAR ENTRIES</button>
+          <button class="btn btn-maroon" type="submit">LOGIN</button>
+        </div>
+      </form>
+      <div class="login-support"><span>Forgot Password? <a href="mailto:portal-help@example.test">Click here</a></span></div>
+      <div class="login-contact">For demo inquiries, email <a href="mailto:portal-help@example.test">portal-help@example.test</a></div>
+    </div>
+  </section>
+</main>
+{% endblock %}
