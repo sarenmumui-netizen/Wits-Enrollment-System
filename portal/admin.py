@@ -4,6 +4,8 @@ from django.core.exceptions import ValidationError
 from django.forms import BaseInlineFormSet
 from django.contrib.auth.admin import UserAdmin
 
+from .forms import ProfilePhotoForm
+from .sample_ledger_v1 import STAFF
 from .models import (
     AcademicYear, Announcement, ClassSchedule, Enrollment, EnrollmentSubject,
     FacultyEvaluation, FacultyProfile, Grade, Notification, Prerequisite,
@@ -165,13 +167,13 @@ class EnrollmentAdminForm(forms.ModelForm):
 @admin.register(Enrollment)
 class EnrollmentAdmin(admin.ModelAdmin):
     form = EnrollmentAdminForm
-    list_display = ("student", "semester", "status", "payment_completed")
-    list_filter = ("academic_year", "semester", "status", "payment_completed")
-    search_fields = ("student__student_number", "student__user__last_name")
+    list_display = ("student", "is_sample", "semester", "status", "payment_completed")
+    list_filter = ("is_sample", "academic_year", "semester", "status", "payment_completed", "student__program", "year_level")
+    search_fields = ("student__student_number", "student__user__first_name", "student__user__last_name")
     inlines = (AssignmentInline,)
 
     def get_readonly_fields(self, request, obj=None):
-        return ("student", "academic_year", "semester") if obj else ()
+        return ("student", "is_sample", "academic_year", "semester") if obj else ()
 
 
 @admin.register(EnrollmentSubject)
@@ -191,16 +193,31 @@ class AssignmentAdmin(admin.ModelAdmin):
         return ("enrollment", "section") if obj else ()
 
 
+class RecordsAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return request.user.can_manage_grades and super().has_add_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.can_manage_grades and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.can_manage_grades and super().has_delete_permission(request, obj)
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.can_manage_grades and super().has_view_permission(request, obj)
+
+
 @admin.register(Grade)
-class GradeAdmin(admin.ModelAdmin):
+class GradeAdmin(RecordsAdmin):
     list_display = ("student_number", "subject_code", "semester", "prelim", "midterm",
                     "prefinal", "final", "final_grade", "status")
-    list_filter = ("enrollment_subject__enrollment__academic_year",
-                   "enrollment_subject__enrollment__semester", "status")
+    list_filter = ("enrollment_subject__enrollment__is_sample", "enrollment_subject__enrollment__academic_year",
+                   "enrollment_subject__enrollment__semester", "status",
+                   "enrollment_subject__enrollment__student__program", "enrollment_subject__enrollment__year_level")
     search_fields = ("enrollment_subject__enrollment__student__student_number",
                      "enrollment_subject__section__subject__code")
     autocomplete_fields = ("enrollment_subject",)
-    fields = ("enrollment_subject", "prelim", "midterm", "prefinal", "final", "final_grade", "status")
+    fields = ("enrollment_subject", "prelim", "midterm", "prefinal", "final", "final_grade", "status", "remarks")
 
     def get_fields(self, request, obj=None):
         if obj and obj.legacy_percentages:
@@ -222,18 +239,6 @@ class GradeAdmin(admin.ModelAdmin):
     def get_readonly_fields(self, request, obj=None):
         return ("legacy_percentages", "status") + (("enrollment_subject",) if obj else ())
 
-    def has_add_permission(self, request):
-        return request.user.can_manage_grades and super().has_add_permission(request)
-
-    def has_change_permission(self, request, obj=None):
-        return request.user.can_manage_grades and super().has_change_permission(request, obj)
-
-    def has_delete_permission(self, request, obj=None):
-        return request.user.can_manage_grades and super().has_delete_permission(request, obj)
-
-    def has_view_permission(self, request, obj=None):
-        return request.user.can_manage_grades and super().has_view_permission(request, obj)
-
     def save_model(self, request, obj, form, change):
         obj.professor = obj.enrollment_subject.section.faculty
         super().save_model(request, obj, form, change)
@@ -251,12 +256,60 @@ class ProgramAdmin(admin.ModelAdmin):
 
 @admin.register(StudentProfile)
 class StudentProfileAdmin(admin.ModelAdmin):
+    form = ProfilePhotoForm
+    readonly_fields = ("age",)
     list_display = ("student_number", "user", "program", "year_level", "section")
-    search_fields = ("student_number", "user__username", "user__last_name")
+    search_fields = ("student_number", "user__username", "user__first_name", "user__last_name")
     list_filter = ("program", "year_level")
 
 
 admin.site.register([
-    FacultyProfile, Prerequisite, StudentLedger,
-    Transaction, Notification, FacultyEvaluation,
+    FacultyProfile, Prerequisite,
+    Notification, FacultyEvaluation,
 ])
+
+
+@admin.register(StudentLedger)
+class LedgerAdmin(RecordsAdmin):
+    list_display = ("student", "is_sample", "semester", "balance")
+    readonly_fields = ("balance",)
+    list_filter = ("is_sample", "academic_year", "semester", "student__program", "student__year_level")
+    search_fields = ("student__student_number", "student__user__first_name", "student__user__last_name")
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("student", "is_sample", "academic_year", "semester", "balance") if obj else ()
+
+
+class TransactionForm(forms.ModelForm):
+    class Meta:
+        model = Transaction
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        names = list(STAFF)
+        if self.instance.pk and self.instance.processed_by not in names:
+            names.append(self.instance.processed_by)
+        self.fields["processed_by"] = forms.ChoiceField(choices=[(name, name) for name in names])
+        if not self.instance.pk or self.instance.category:
+            self.fields["category"].required = True
+
+    def clean_reference_number(self):
+        value = self.cleaned_data["reference_number"]
+        if value and value != self.instance.reference_number:
+            value = value.upper()
+            if not value.startswith("PT-") or not value[3:].replace("-", "").isalnum():
+                raise forms.ValidationError("Use an internal PT- reference or leave this blank.")
+        return value
+
+
+@admin.register(Transaction)
+class TransactionAdmin(RecordsAdmin):
+    form = TransactionForm
+    list_display = ("ledger", "transaction_date", "posted_date", "category", "details",
+                    "reference_number", "debit", "credit", "processed_by")
+    list_filter = ("category", "processed_by") + tuple("ledger__" + field for field in LedgerAdmin.list_filter)
+    search_fields = ("reference_number", "details", "processed_by") + tuple(
+        "ledger__" + field for field in LedgerAdmin.search_fields
+    )
+    autocomplete_fields = ("ledger",)

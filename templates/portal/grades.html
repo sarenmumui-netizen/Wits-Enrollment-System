@@ -17,39 +17,41 @@
       <div><strong>Term:</strong><span>{% if semester %}{{ semester.get_term_display }}{% else %}—{% endif %}</span></div>
     </div>
   </div>
-  {% if not show_grades %}
-  <form method="get" class="grades-reveal">
-    <label for="reveal">Click here to show Grades.</label>
-    <button class="btn btn-maroon" id="reveal" name="show" value="1">Show Grades</button>
-  </form>
-  {% else %}
-  <form method="get" class="grades-controls">
-    {% include "portal/grade_filters.html" %}
-    {% if semesters|length > 1 %}
-    <details class="term-history">
-      <summary class="btn btn-maroon">SHOW OTHER TERMS</summary>
-      {% for term in semesters %}{% if term != semester %}
-      <a href="?year={{ term.academic_year_id }}&amp;term={{ term.term }}&amp;show=1">{{ term }}</a>
-      {% endif %}{% endfor %}
-    </details>
-    {% endif %}
-  </form>
-  <div class="grade-results">
-    {% if rows %}
-    <div class="grades-term-meta">
-      <span><strong>Academic Year:</strong> {{ semester.academic_year.label }}</span>
-      <span><strong>Term:</strong> {{ semester.get_term_display }}</span>
-      <span><strong>Year Level:</strong> {{ student.year_level_label }}</span>
-      <span><strong>Program:</strong> {{ student.program.name|upper }}</span>
-      <span><strong>Status:</strong> {{ student.admission_status }}</span>
-      <span><strong>Section:</strong> {{ student.section }}</span>
+
+  {% for record in terms %}
+  <details class="semester-record" {% if record.semester == semester %}open{% endif %}>
+    <summary>
+      <strong>{{ record.semester }}</strong>
+      {% if record.enrollment.year_level %}Year {{ record.enrollment.year_level }}{% endif %}
+      <span>{{ record.total_units|floatformat:"-1" }} units</span>
+      <span class="btn btn-maroon"><i class="fa-solid fa-eye" aria-hidden="true"></i></span>
+    </summary>
+    <div class="table-wrap">
+      <table class="table portal-table sortable">
+        <thead><tr>
+          <th data-sort>Course Code</th><th data-sort>Equivalent Course Code</th>
+          <th data-sort>Description</th><th data-sort>Section</th><th data-sort>Unit</th>
+          <th data-sort>Midterm</th><th data-sort>Final</th><th data-sort>Final Grade</th>
+          <th data-sort>Grade Status</th><th data-sort>Professor</th><th data-sort>Remarks</th>
+        </tr></thead>
+        <tbody>
+        {% for row in record.rows %}
+          <tr>
+            <td>{{ row.section.subject.code }}</td><td>{{ row.section.subject.equivalent_code }}</td>
+            <td>{{ row.section.subject.description|default:row.section.subject.title }}</td>
+            <td>{{ row.section.code }}</td><td>{{ row.section.subject.total_units|floatformat:"-1" }}</td>
+            <td>{{ row.grade.midterm|floatformat:2 }}</td><td>{{ row.grade.final|floatformat:2 }}</td>
+            <td>{{ row.grade.final_grade|floatformat:2 }}</td><td>{{ row.grade.status|default:"Pending" }}</td>
+            <td>{% if row.section.faculty %}{{ row.section.faculty }}{% else %}{{ row.grade.professor|default:"" }}{% endif %}</td>
+            <td>{{ row.grade.remarks }}</td>
+          </tr>
+        {% empty %}<tr><td colspan="11">No subjects registered.</td></tr>{% endfor %}
+        </tbody>
+        <tfoot><tr><th colspan="4">Total Units</th><th>{{ record.total_units|floatformat:"-1" }}</th>
+        <th colspan="2">GWA</th><th colspan="4">{{ record.gwa|floatformat:2 }}</th></tr></tfoot>
+      </table>
     </div>
-    {% endif %}
-    <a class="btn btn-maroon grade-eye" href="{% url 'grades' %}" aria-label="Hide grades" title="Hide grades"><i class="fa-solid fa-eye-slash"></i></a>
-    {% if rows %}
-  <div class="table-wrap"><table class="table portal-table sortable"><thead><tr><th data-sort>Course Code</th><th data-sort>Equivalent Course Code</th><th data-sort>Description</th><th data-sort>Section</th><th data-sort>Unit</th><th data-sort>Prelim</th><th data-sort>Midterm Grade</th><th data-sort>Prefinal</th><th data-sort>Final Exam Grade</th><th data-sort>Final Grade</th><th data-sort>Grade Status</th><th data-sort>Professor</th></tr></thead><tbody>
-  {% for row in rows %}<tr><td class="fw-semibold">{{ row.section.subject.code }}</td><td>{{ row.section.subject.equivalent_code|default:"—" }}</td><td>{{ row.section.subject.description|default:row.section.subject.title }}</td><td>{{ row.section.code }}</td><td>{{ row.section.subject.total_units|floatformat:1 }}</td>{% include "portal/grade_cells.html" with grade=row.grade %}<td>{% if row.grade.professor %}{{ row.grade.professor.get_full_name }}{% elif row.section.faculty %}{{ row.section.faculty.get_full_name }}{% else %}—{% endif %}</td></tr>{% endfor %}
-  </tbody><tfoot><tr><th colspan="4" class="text-end">Total Units:</th><th>{{ total_units|floatformat:1 }}</th><th colspan="2" class="text-end">GWA:</th><th colspan="5">{% if gwa is not None %}{{ gwa }}{% else %}—{% endif %}</th></tr></tfoot></table></div>{% else %}<div class="empty-state"><p>No grade records are available for this term.</p></div>{% endif %}
-  </div>{% endif %}
+  </details>
+  {% empty %}<p>No semester records available.</p>{% endfor %}
 </section>
 {% endblock %}

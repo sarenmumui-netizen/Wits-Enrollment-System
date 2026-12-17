@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from .models import (
     AcademicYear, ClassSchedule, Enrollment, EnrollmentSubject, FacultyEvaluation, Grade,
-    Notification, Prerequisite, Program, Section, Semester, StudentProfile, Subject, User,
+    Notification, Prerequisite, Program, Section, Semester, StudentLedger, StudentProfile, Subject, User,
 )
 
 
@@ -72,14 +72,15 @@ class AuthenticationAndPrivacyTests(PortalTestCase):
             with self.subTest(route=route):
                 self.assertEqual(self.client.get(reverse(route)).status_code, 200)
 
-    def test_grades_are_hidden_until_the_student_requests_them(self):
+    def test_current_grades_are_expanded_by_default(self):
         EnrollmentSubject.objects.create(enrollment=self.enrollment, section=self.section)
         Grade.objects.create(
             enrollment_subject=self.enrollment.enrollment_subjects.get(),
             final_grade=Decimal("4.2"), status="Passed",
         )
         initial = self.client.get(reverse("grades"))
-        self.assertNotContains(initial, "Course Code")
+        self.assertContains(initial, "Course Code")
+        self.assertContains(initial, 'class="semester-record" open')
         shown = self.client.get(reverse("grades"), {"year": self.year.pk, "term": "1st", "show": "1"})
         self.assertContains(shown, "Course Code")
         self.assertContains(shown, "IT101")
@@ -202,17 +203,17 @@ class EnrollmentAndScheduleTests(PortalTestCase):
         response = self.client.get(reverse("schedule"))
         self.assertContains(response, "Schedule conflict detected")
 
-    def test_assessment_and_demo_payment_complete_enrollment(self):
+    def test_assessment_requires_admin_to_post_payments(self):
         EnrollmentSubject.objects.create(enrollment=self.enrollment, section=self.section)
         response = self.client.post(reverse("enrollment-assess"), {"enrollment": self.enrollment.pk})
         self.assertRedirects(response, reverse("enrollment"))
         self.enrollment.refresh_from_db()
         self.assertEqual(self.enrollment.status, Enrollment.Status.ASSESSED)
         response = self.client.post(reverse("enrollment-pay"), {"enrollment": self.enrollment.pk})
-        self.assertRedirects(response, reverse("enrollment"))
+        self.assertEqual(response.status_code, 403)
         self.enrollment.refresh_from_db()
-        self.assertEqual(self.enrollment.status, Enrollment.Status.OFFICIAL)
-        self.assertTrue(self.enrollment.payment_completed)
+        self.assertFalse(self.enrollment.payment_completed)
+        self.assertFalse(StudentLedger.objects.filter(student=self.student_user.student_profile).exists())
 
     def test_ledger_credit_filter_hides_debit_rows_and_preserves_balance(self):
         from .models import StudentLedger, Transaction

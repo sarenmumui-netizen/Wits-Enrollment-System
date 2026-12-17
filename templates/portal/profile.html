@@ -1,17 +1,134 @@
 {% extends "portal/base.html" %}
-{% block title %}Personal Profile{% endblock %}
+{% load static %}
+{% block title %}My Profile{% endblock %}
 {% block content %}
-<div class="page-heading"><div><p class="eyebrow">STUDENT MANAGEMENT</p><h1>Personal Data / Profile</h1><p class="muted mb-0">Review your student information and update permitted contact details.</p></div></div>
-<div class="card portal-card mb-4"><div class="student-banner"><span class="student-avatar">{{ student.user.first_name|first }}{{ student.user.last_name|first }}</span><div><h2>{{ student.user.get_full_name }}</h2><p>{{ student.student_number }} <span>·</span> {{ student.program.name }}</p></div><span class="status-pill">{{ student.admission_status }}</span></div>
-<div class="info-grid">
-  <div class="info-item"><small>Student ID</small><strong>{{ student.student_number }}</strong></div><div class="info-item"><small>Full name</small><strong>{{ student.user.get_full_name }}</strong></div>
-  <div class="info-item"><small>Email address</small><strong>{{ student.user.email }}</strong></div><div class="info-item"><small>Contact number</small><strong>{{ student.contact_number|default:"Not provided" }}</strong></div>
-  <div class="info-item"><small>Program</small><strong>{{ student.program.name }} ({{ student.program.code }})</strong></div><div class="info-item"><small>Year level / Section</small><strong>{{ student.year_level_label }} · {{ student.section }}</strong></div>
-  <div class="info-item"><small>Admission status</small><strong>{{ student.admission_status }}</strong></div><div class="info-item"><small>Academic year / Semester</small><strong>{% if semester %}{{ semester.academic_year }} · {{ semester.get_term_display }}{% else %}Not currently set{% endif %}</strong></div>
-  <div class="info-item"><small>Address</small><strong>{{ student.address|default:"Not provided" }}</strong></div><div class="info-item"><small>Guardian</small><strong>{{ student.guardian_name|default:"Not provided" }}{% if student.guardian_contact %} · {{ student.guardian_contact }}{% endif %}</strong></div>
-</div></div>
-<div class="card portal-card"><div class="card-heading"><div><h2>Update contact information</h2><p>Academic records such as your name, program, and student ID are maintained by the Registrar.</p></div></div>
-<form method="post" class="form-grid">{% csrf_token %}
-{% for field in form %}<div class="form-field {% if field.name == 'address' %}span-2{% endif %}"><label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>{% endfor %}
-<div class="span-2"><button class="btn btn-maroon" type="submit"><i class="fa-regular fa-floppy-disk me-1"></i> Save Changes</button></div></form></div>
+<link rel="stylesheet" href="{% static 'portal/css/profile.css' %}">
+<div class="page-heading reference-heading"><h1>My Profile</h1><div class="breadcrumb-line">Student Management <span>/</span> <strong>My Profile</strong></div></div>
+<div class="profile-notice"><span aria-hidden="true">i</span> Fields marked with a red asterisk are required. Contact the registrar to correct your name, student ID or academic details.</div>
+<form class="profile-editor" method="post" enctype="multipart/form-data" data-today="{{ today|date:'Y-m-d' }}" novalidate>
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <nav class="profile-tabs" aria-label="Profile sections">
+    <a href="#personal">Personal Information</a>
+    <a href="#family">Family Information</a>
+    <a href="#academic">Academic Information</a>
+    <a href="#other">Other Information</a>
+  </nav>
+  <section id="personal">
+    <h2>Personal Information</h2>
+    <div class="profile-grid identity">
+      <label>Student ID No.<input readonly value="{{ student.student_number|default:'—' }}"></label>
+      <div class="profile-photo">
+        {% if student.picture %}<img src="{% url 'profile-picture' %}" alt="Profile picture">{% else %}<span aria-hidden="true">{{ student.user.first_name|first }}{{ student.user.last_name|first }}</span>{% endif %}
+        <div>{% include "portal/profile_field.html" with field=form.photo caption="Profile Picture" %}
+          <small>JPEG or PNG, up to 3 MB</small>
+          {% if student.picture %}<label>{{ form.remove_photo }} Remove picture</label>{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="profile-grid">
+      <label>Family Name<input readonly value="{{ student.user.last_name|default:'—' }}"></label>
+      <label>First Name<input readonly value="{{ student.user.first_name|default:'—' }}"></label>
+      {% include "portal/profile_field.html" with field=form.middle_name %}
+      <div><label for="id_suffix">Suffix</label> <label>{{ form.no_suffix }} No Suffix</label>{{ form.suffix }}{{ form.suffix.errors }}</div>
+      {% include "portal/profile_field.html" with field=form.gender %}
+      {% include "portal/profile_field.html" with field=form.contact_email %}
+      {% include "portal/profile_field.html" with field=form.contact_number %}
+      {% include "portal/profile_field.html" with field=form.citizenship %}
+    </div>
+    <div class="address-pair">
+      <fieldset>
+        <legend>Permanent Address </legend>
+        {% include "portal/profile_field.html" with field=form.address %}
+        <div class="profile-grid">
+          {% include "portal/profile_field.html" with field=form.region %}
+      {% include "portal/profile_field.html" with field=form.province %}
+      {% include "portal/profile_field.html" with field=form.municipality %}
+      {% include "portal/profile_field.html" with field=form.telephone %}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Current Address <label>{{ form.same_address }} Same as Permanent Address</label></legend>
+        {% include "portal/profile_field.html" with field=form.current_address %}
+        <div class="profile-grid">
+          {% include "portal/profile_field.html" with field=form.current_region %}
+      {% include "portal/profile_field.html" with field=form.current_province %}
+      {% include "portal/profile_field.html" with field=form.current_municipality %}
+      {% include "portal/profile_field.html" with field=form.current_telephone %}
+        </div>
+      </fieldset>
+    </div>
+    {% include "portal/profile_field.html" with field=form.foreign_address %}
+    <div class="profile-grid">
+      {% include "portal/profile_field.html" with field=form.birthdate %}
+      <label>Age<input readonly id="profile-age" value="{{ student.age|default_if_none:'' }}"></label>
+      {% include "portal/profile_field.html" with field=form.civil_status %}
+      {% include "portal/profile_field.html" with field=form.religion %}
+      {% include "portal/profile_field.html" with field=form.place_of_birth %}
+      {% include "portal/profile_field.html" with field=form.birth_rank %}
+      {% include "portal/profile_field.html" with field=form.disability %}
+      {% include "portal/profile_field.html" with field=form.parking_space %}
+      {% include "portal/profile_field.html" with field=form.residence %}
+      {% include "portal/profile_field.html" with field=form.facebook %}
+    </div>
+  </section>
+  <section id="family">
+    <h2>Family Information</h2>
+    <fieldset>
+      <legend>Father’s Information</legend>
+      <div class="profile-grid">
+        {% include "portal/profile_field.html" with field=form.father_name caption="Full Name" %}
+        {% include "portal/profile_field.html" with field=form.father_contact caption="Contact Number" %}
+        {% include "portal/profile_field.html" with field=form.father_occupation caption="Occupation" %}
+
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Mother’s Information</legend>
+      <div class="profile-grid">
+        {% include "portal/profile_field.html" with field=form.mother_name caption="Full Name" %}
+        {% include "portal/profile_field.html" with field=form.mother_contact caption="Contact Number" %}
+        {% include "portal/profile_field.html" with field=form.mother_occupation caption="Occupation" %}
+
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Guardian’s Information</legend>
+      <div class="profile-grid">
+        {% include "portal/profile_field.html" with field=form.guardian_name caption="Full Name" %}
+        {% include "portal/profile_field.html" with field=form.guardian_contact caption="Contact Number" %}
+        {% include "portal/profile_field.html" with field=form.guardian_occupation caption="Occupation" %}
+
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Emergency Contact</legend>
+      <div class="profile-grid">
+        {% include "portal/profile_field.html" with field=form.emergency_name caption="Full Name" %}
+        {% include "portal/profile_field.html" with field=form.emergency_contact caption="Contact Number" %}
+        {% include "portal/profile_field.html" with field=form.emergency_occupation caption="Occupation" %}
+        {% include "portal/profile_field.html" with field=form.emergency_relationship caption="Relationship" %}
+      </div>
+    </fieldset>
+  </section>
+  <section id="academic">
+    <h2>Academic Information</h2>
+    <div class="profile-grid">
+      <label>Program<input readonly value="{{ student.program.name|default:'—' }}"></label>
+      <label>Year Level<input readonly value="{{ student.year_level_label|default:'—' }}"></label>
+      <label>Academic Year<input readonly value="{{ semester.academic_year|default:'—' }}"></label>
+      <label>Semester<input readonly value="{{ semester.get_term_display|default:'—' }}"></label>
+      <label>Admission Status<input readonly value="{{ student.admission_status|default:'—' }}"></label>
+      <label>Section<input readonly value="{{ student.section|default:'—' }}"></label>
+      <label>Curriculum Year<input readonly value="{{ student.curriculum_year|default:'—' }}"></label>
+      <label>Enrollment Status<input readonly value="{{ enrollment.student_status|default:'—' }}"></label>
+    </div>
+  </section>
+  <section id="other">
+    <h2>Other Information</h2>
+    {% include "portal/profile_field.html" with field=form.other_information caption="Additional information" %}
+  </section>
+  <div class="profile-save"><button class="btn btn-maroon" type="submit">Save Changes</button></div>
+</form>
+<script src="{% static 'portal/js/profile.js' %}"></script>
 {% endblock %}

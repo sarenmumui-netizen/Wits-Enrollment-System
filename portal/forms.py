@@ -48,11 +48,82 @@ class LoginForm(forms.Form):
         super().__init__(*args, **kwargs)
 
 
-class ProfileForm(forms.ModelForm):
+class ProfilePhotoForm(forms.ModelForm):
+    photo = forms.FileField(label="Profile picture", required=False,
+                            widget=forms.FileInput(attrs={"accept": "image/jpeg,image/png"}))
+    remove_photo = forms.BooleanField(required=False, label="Remove picture")
+
     class Meta:
         model = StudentProfile
-        fields = ["contact_number", "address", "guardian_name", "guardian_contact"]
-        widgets = {"address": forms.Textarea(attrs={"rows": 2})}
+        fields = "__all__"
+
+    def clean_photo(self):
+        upload = self.cleaned_data.get("photo")
+        if not upload:
+            return None
+        from io import BytesIO
+        from PIL import Image, ImageOps
+
+        if upload.size > 3 * 1024 * 1024:
+            raise forms.ValidationError("Choose a photo up to 3 MB.")
+        try:
+            with Image.open(upload, formats=["JPEG", "PNG"]) as image:
+                if image.width * image.height > 16000000:
+                    raise forms.ValidationError("Choose a photo under 16 megapixels.")
+                image.thumbnail((480, 480))
+                portrait = ImageOps.exif_transpose(image).convert("RGB")
+                portrait.info.clear()
+                buffer = BytesIO()
+                portrait.save(buffer, format="JPEG", quality=88)
+                return buffer.getvalue()
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            raise forms.ValidationError("Choose a valid JPEG or PNG picture.")
+
+    def save(self, commit=True):
+        if self.cleaned_data.get("remove_photo"):
+            self.instance.picture = None
+        elif self.cleaned_data.get("photo"):
+            self.instance.picture = self.cleaned_data["photo"]
+        return super().save(commit=commit)
+
+
+class ProfileForm(ProfilePhotoForm):
+    no_suffix = forms.BooleanField(required=False)
+    contact_number = forms.CharField(max_length=32, widget=forms.TextInput(attrs={"type": "tel"}))
+
+    class Meta:
+        model = StudentProfile
+        fields = (
+            "middle_name", "suffix", "gender", "contact_email", "contact_number", "citizenship",
+            "birthdate", "civil_status", "religion", "place_of_birth", "birth_rank", "disability",
+            "parking_space", "residence", "facebook", "same_address", "foreign_address",
+            *StudentProfile.address_fields, *("current_" + f for f in StudentProfile.address_fields),
+            "father_name", "father_contact", "father_occupation", "mother_name", "mother_contact",
+            "mother_occupation", "guardian_name", "guardian_contact", "guardian_occupation",
+            "emergency_name", "emergency_contact", "emergency_occupation", "emergency_relationship",
+            "other_information",
+        )
+        widgets = {
+            "birthdate": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "address": forms.TextInput(), "current_address": forms.TextInput(),
+            "other_information": forms.Textarea(attrs={"rows": 5}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial["no_suffix"] = not self.instance.suffix
+        self.initial["contact_email"] = self.instance.contact_email or self.instance.user.email
+        for prefix in ("", "current_"):
+            for name in StudentProfile.address_fields:
+                self.fields[prefix + name].label = {
+                    "address": "Street Address", "telephone": "Telephone/Mobile Number",
+                }.get(name, name.title())
+
+    def clean(self):
+        data = super().clean()
+        if data.get("no_suffix"):
+            data["suffix"] = ""
+        return data
 
 
 class EvaluationForm(forms.ModelForm):
@@ -74,7 +145,7 @@ class EvaluationForm(forms.ModelForm):
             from .models import EnrollmentSubject, Section, Subject
 
             assigned = EnrollmentSubject.objects.filter(
-                enrollment__student=student,
+                enrollment__in=student.portal_enrollments,
                 section__faculty__isnull=False,
                 section__semester__is_current=True,
             )
@@ -96,7 +167,7 @@ class EvaluationForm(forms.ModelForm):
                 semester__is_current=True,
                 faculty=faculty,
                 subject=subject,
-                enrollment_subjects__enrollment__student=self.student,
+                enrollment_subjects__enrollment__in=self.student.portal_enrollments,
             ).exists()
             if not assigned:
                 raise forms.ValidationError("Choose a faculty member and subject from your current classes.")

@@ -453,7 +453,20 @@ body:has(.login-page) { margin: 0; }
   min-width: 900px;
   border: 1px solid #e3e3e3;
 }
-.ledger-table :is(thead th,tbody td,tfoot th) { padding: 11px 12px; font-size: 11px; }
+.ledger-table :is(thead th,tbody td,tfoot th) {
+  padding: 7px 9px; font-size: 11px; line-height: 1.4;
+  vertical-align: middle; border-bottom: 1px solid #e6e6e6;
+}
+.ledger-table thead tr th { background: #eee; color: #393939; white-space: nowrap; }
+.ledger-table tbody tr:nth-child(odd) td { background: #fff; }
+.ledger-table tbody tr td:nth-child(3) { white-space: normal; min-width: 180px; overflow-wrap: anywhere; }
+.ledger-table :is(thead,tbody) tr > :nth-child(n+5):nth-child(-n+7),
+.ledger-table tfoot tr th { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media print {
+  .ledger-table { min-width: 0; width: 100%; table-layout: fixed; }
+  .ledger-table tr :is(td,th):nth-child(n) { min-width: 0; padding: 3px; font-size: 8pt; white-space: normal; overflow-wrap: anywhere; }
+  .ledger-term-bar .btn { display: none; }
+}
 .ledger-table td:last-child { border-left: 1px solid #ddd; }
 .ledger-breakdown {
   display: flex;
@@ -640,3 +653,14 @@ body:has(.login-page) { margin: 0; }
   .topbar,.sidebar,.footer,.schedule-filters,.ledger-filters,.message-stack { display: none !important; }
   .main-content { width: 100%; margin: 0; padding: 0; }
 }
+
+.sample-label { color: #73303a; font-size: 12px; font-weight: 600; }
+@media print { .main-content .footer { display: flex !important; color: black; } }
+.semester-record { margin-top: 14px; border-top: 1px solid #ddd; }
+.semester-record summary { cursor: pointer; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 8px 0; font-size: 12px; }
+.semester-record summary span:last-child { margin-left: auto; padding: 4px 9px; }
+.semester-record[open] summary i::before { content: "\f070"; }
+.semester-record .table-wrap, .ledger-table { font-size: 12px; }
+.semester-record .table-wrap { overflow-x: auto; }
+.semester-record td, .ledger-table td { white-space: nowrap; padding: 7px; }
+.semester-record tbody tr:nth-child(even) td, .ledger-table tbody tr:nth-child(even) td { background: #f6f6f6; }

@@ -9,14 +9,15 @@ from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.utils import timezone
 
 from .forms import EvaluationForm, LoginForm, ProfileForm
 from .models import (
     AcademicYear, Announcement, ClassSchedule, Enrollment, EnrollmentSubject,
-    FacultyEvaluation, Grade, Notification, Section, Semester, StudentLedger,
-    StudentProfile, Subject, Transaction, User,
+    FacultyEvaluation, Grade, Notification, Section, Semester,
+    StudentProfile, Subject, User,
 )
 
 
@@ -25,7 +26,8 @@ def _role(user, *roles):
         raise PermissionDenied("You do not have permission to access this page.")
 
 
-def _student(user):
+def _student(request):
+    user = request.user
     if user.role != User.Role.STUDENT:
         raise PermissionDenied("Student access is required.")
     return get_object_or_404(StudentProfile.objects.select_related("user", "program"), user=user)
@@ -55,7 +57,7 @@ def _enrollment(student, semester):
     if not semester:
         return None
     enrollment, _ = Enrollment.objects.get_or_create(
-        student=student, semester=semester, defaults={"academic_year": semester.academic_year}
+        student=student, is_sample=student.use_sample_records, semester=semester, defaults={"academic_year": semester.academic_year}
     )
     return enrollment
 
@@ -86,35 +88,90 @@ def dashboard(request):
         "unread_count": notifications,
     }
     if request.user.role == User.Role.STUDENT and hasattr(request.user, "student_profile"):
-        context.update(_academic_records(request, request.user.student_profile, dashboard=True))
+        context.update(_academic_records(request, _student(request), dashboard=True))
     return render(request, "portal/dashboard.html", context)
 
 
 @login_required
+@never_cache
 def profile(request):
-    student = _student(request.user)
-    form = ProfileForm(request.POST or None, instance=student)
-    if request.method == "POST" and form.is_valid():
-        form.save()
-        messages.success(request, "Your personal contact information was updated.")
-        return redirect("profile")
-    return render(request, "portal/profile.html", {"student": student, "form": form, "semester": _current_semester()})
+    student = _student(request)
+    form = ProfileForm(instance=student)
+    if request.method == "POST":
+        form = ProfileForm(request.POST, request.FILES, instance=student)
+        if form.is_valid():
+            updated = form.save(commit=False)
+            changes = set(form.changed_data).intersection(form._meta.fields)
+            if updated.same_address:
+                changes.update("current_" + name for name in updated.address_fields)
+            if form.cleaned_data.get("no_suffix"):
+                changes.add("suffix")
+            if form.cleaned_data.get("photo") or form.cleaned_data.get("remove_photo"):
+                changes.add("picture")
+            updated.save(update_fields=changes)
+            messages.success(request, "Your profile changes were saved.")
+            return redirect("profile")
+        messages.error(request, "Changes were not saved. Check the highlighted fields.")
+    enrollment = student.portal_enrollments.select_related("semester__academic_year").order_by(
+        "-semester__is_current", "-academic_year__starts_on", "-semester__term",
+    ).first()
+    return render(request, "portal/profile.html", {
+        "student": student, "form": form, "enrollment": enrollment,
+        "semester": enrollment.semester if enrollment else None, "today": timezone.localdate(),
+    })
+
+
+@login_required
+@never_cache
+def profile_picture(request):
+    from django.http import Http404
+
+    student = _student(request)
+    if not student.picture:
+        raise Http404
+    return HttpResponse(bytes(student.picture), content_type="image/jpeg")
 
 
 @login_required
 def grades(request):
-    return render(request, "portal/grades.html", _academic_records(request, _student(request.user)))
+    student = _student(request)
+    terms = []
+    enrollments = student.portal_enrollments.select_related("semester__academic_year").order_by(
+        "-semester__is_current", "-academic_year__starts_on", "-semester__term"
+    )
+    if request.GET.get("year") or request.GET.get("term"):
+        selection = _semester_filter(request, Semester.objects.filter(enrollment__in=student.portal_enrollments))[0]
+        enrollments = enrollments.filter(semester=selection)
+    for enrollment in enrollments:
+        rows = list(enrollment.enrollment_subjects.select_related(
+            "section__subject", "section__faculty", "grade__professor"
+        ).order_by("section__subject__code"))
+        units, gwa = _grade_summary(rows)
+        terms.append(dict(enrollment=enrollment, semester=enrollment.semester,
+                          rows=rows, total_units=units, gwa=gwa))
+    selected = terms[0] if terms else {}
+    return render(request, "portal/grades.html", dict(selected, student=student, terms=terms))
+
+
+def _grade_summary(rows, show_grades=True):
+    total_units = weighted_total = graded_units = Decimal("0")
+    for row in rows:
+        units = row.section.subject.total_units
+        total_units += units
+        grade = getattr(row, "grade", None) if show_grades else None
+        if grade and grade.final_grade is not None:
+            weighted_total += units * grade.final_grade
+            graded_units += units
+    gwa = (weighted_total / graded_units).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if graded_units else None
+    return total_units, gwa
 
 
 def _academic_records(request, student, *, dashboard=False):
     show_grades = request.GET.get("show") == "1"
-    semesters = Semester.objects.filter(enrollment__student=student).select_related("academic_year").distinct()
+    semesters = Semester.objects.filter(enrollment__in=student.portal_enrollments).select_related("academic_year").distinct()
     semester, years, selected_year, selected_term, term_choices = _semester_filter(request, semesters)
-    enrollment = student.enrollments.filter(semester=semester).first() if semester else None
+    enrollment = student.portal_enrollments.filter(semester=semester).first() if semester else None
     rows = []
-    total_units = Decimal("0")
-    weighted_total = Decimal("0")
-    graded_units = Decimal("0")
     if enrollment and (dashboard or show_grades):
         assignments = enrollment.enrollment_subjects.select_related("section__subject", "section__faculty").order_by("section__subject__code")
         if dashboard:
@@ -122,14 +179,7 @@ def _academic_records(request, student, *, dashboard=False):
         if show_grades:
             assignments = assignments.select_related("grade__professor")
         rows = list(assignments)
-        for row in rows:
-            units = row.section.subject.total_units
-            total_units += units
-            grade = getattr(row, "grade", None) if show_grades else None
-            if grade and grade.final_grade is not None:
-                weighted_total += units * grade.final_grade
-                graded_units += units
-    gwa = (weighted_total / graded_units).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if graded_units else None
+    total_units, gwa = _grade_summary(rows, show_grades)
     return {
         "student": student, "semesters": semesters, "semester": semester, "rows": rows, "enrollment": enrollment,
         "show_grades": show_grades, "total_units": total_units, "gwa": gwa,
@@ -139,30 +189,46 @@ def _academic_records(request, student, *, dashboard=False):
 
 @login_required
 def account(request):
-    student = _student(request.user)
-    semesters = Semester.objects.filter(studentledger__student=student).select_related("academic_year").distinct()
+    return _ledger_page(request, "portal/account.html")
+
+
+def _ledger_page(request, template):
+    student = _student(request)
+    semesters = Semester.objects.filter(studentledger__in=student.portal_ledgers).select_related("academic_year").distinct()
     semester, years, selected_year, selected_term, term_choices = _semester_filter(request, semesters)
-    ledger = StudentLedger.objects.filter(student=student, semester=semester).first() if semester else None
+    available_terms = {}
+    for option in semesters:
+        available_terms.setdefault(str(option.academic_year_id), []).append(
+            (option.term, option.get_term_display())
+        )
+    term_choices = available_terms.get(selected_year, [])
+    ledger = student.portal_ledgers.filter(semester=semester).first() if semester else None
     transactions = list(ledger.transactions.all()) if ledger else []
     balance = Decimal("0")
     for row in transactions:
         balance += row.debit - row.credit
         row.running_balance = balance
     totals = {
-        "tuition": sum((t.debit for t in transactions if "tuition" in t.details.lower()), Decimal("0")),
-        "miscellaneous": sum((t.debit for t in transactions if "misc" in t.details.lower()), Decimal("0")),
-        "laboratory": sum((t.debit for t in transactions if "lab" in t.details.lower()), Decimal("0")),
-        "discounts": sum((t.credit for t in transactions if "discount" in t.details.lower()), Decimal("0")),
-        "payments": sum((t.credit for t in transactions if "discount" not in t.details.lower()), Decimal("0")),
+        "tuition": sum((t.debit for t in transactions if "tuition" in (t.category or t.details).lower()), Decimal("0")),
+        "miscellaneous": sum((t.debit for t in transactions if "misc" in (t.category or t.details).lower()), Decimal("0")),
+        "laboratory": sum((t.debit for t in transactions if "lab" in (t.category or t.details).lower()), Decimal("0")),
+        "discounts": sum((t.credit for t in transactions if not t.category and "discount" in t.details.lower()), Decimal("0")),
+        "payments": sum((t.credit for t in transactions if t.category or "discount" not in t.details.lower()), Decimal("0")),
         "charges": sum((t.debit for t in transactions), Decimal("0")),
         "balance": balance,
     }
     totals["other"] = totals["charges"] - totals["tuition"] - totals["miscellaneous"] - totals["laboratory"]
     totals["credits"] = totals["payments"] + totals["discounts"]
     show_only = request.GET.get("show_only", "both")
-    return render(request, "portal/account.html", {
+    if show_only not in ("debit", "credit"):
+        show_only = "both"
+    else:
+        transactions = [row for row in transactions if getattr(row, show_only) > 0]
+    enrollment = student.portal_enrollments.filter(semester=semester).first()
+    return render(request, template, {
+        "enrollment": enrollment,
         "student": student, "semesters": semesters, "semester": semester,
-        "ledger": ledger, "transactions": transactions, "totals": totals,
+        "ledger": ledger, "transactions": transactions, "totals": totals, "available_terms": available_terms,
         "years": years, "selected_year": selected_year, "selected_term": selected_term, "term_choices": term_choices,
         "show_only": show_only,
     })
@@ -170,11 +236,11 @@ def account(request):
 
 @login_required
 def schedule(request):
-    student = _student(request.user)
+    student = _student(request)
     semesters = Semester.objects.select_related("academic_year").order_by("-academic_year__starts_on", "term")
-    semesters = semesters.filter(enrollment__student=student).distinct()
+    semesters = semesters.filter(enrollment__in=student.portal_enrollments).distinct()
     semester, years, selected_year, selected_term, term_choices = _semester_filter(request, semesters)
-    enrollment = Enrollment.objects.filter(student=student, semester=semester).first() if semester else None
+    enrollment = student.portal_enrollments.filter(semester=semester).first() if semester else None
     rows = list(enrollment.enrollment_subjects.select_related("section__subject", "section__faculty").prefetch_related("section__schedules") if enrollment else [])
     slots = []
     for item in rows:
@@ -198,13 +264,16 @@ def schedule(request):
 
 
 def _curriculum_subjects(student):
+    if student.use_sample_records:
+        # The local BSCE catalog also contains a different curriculum.
+        return Subject.objects.filter(enrollmentsubject__enrollment__in=student.portal_enrollments).distinct()
     specific = Subject.objects.filter(program=student.program)
     return specific if specific.exists() else Subject.objects.filter(program__isnull=True)
 
 
 @login_required
 def enrollment_page(request):
-    student = _student(request.user)
+    student = _student(request)
     semester = _current_semester()
     enrollment = _enrollment(student, semester)
     subjects = Section.objects.filter(semester=semester, subject__in=_curriculum_subjects(student)).select_related("subject", "faculty").prefetch_related("schedules") if semester else Section.objects.none()
@@ -228,7 +297,7 @@ def _conflict(section_a, section_b):
 @login_required
 @require_POST
 def add_enrollment_subject(request, section_id):
-    student = _student(request.user)
+    student = _student(request)
     section = get_object_or_404(Section.objects.select_related("subject", "semester", "academic_year"), pk=section_id)
     current_semester = _current_semester()
     if not current_semester or section.semester_id != current_semester.pk:
@@ -256,7 +325,7 @@ def add_enrollment_subject(request, section_id):
     else:
         completed = set(
             Grade.objects.filter(
-                enrollment_subject__enrollment__student=student,
+                enrollment_subject__enrollment__in=student.portal_enrollments,
                 status__in=["Passed", "Completed"],
             ).values_list("enrollment_subject__section__subject_id", flat=True)
         )
@@ -275,8 +344,8 @@ def add_enrollment_subject(request, section_id):
 @login_required
 @require_POST
 def remove_enrollment_subject(request, item_id):
-    student = _student(request.user)
-    item = get_object_or_404(EnrollmentSubject, pk=item_id, enrollment__student=student)
+    student = _student(request)
+    item = get_object_or_404(EnrollmentSubject, pk=item_id, enrollment__in=student.portal_enrollments)
     if not item.enrollment.semester.is_current:
         messages.error(request, "Course selection is only available for the active semester.")
     elif item.enrollment.status != Enrollment.Status.DRAFT:
@@ -292,8 +361,8 @@ def remove_enrollment_subject(request, item_id):
 @login_required
 @require_POST
 def assess_enrollment(request):
-    student = _student(request.user)
-    enrollment = get_object_or_404(Enrollment, pk=request.POST.get("enrollment"), student=student)
+    student = _student(request)
+    enrollment = get_object_or_404(student.portal_enrollments, pk=request.POST.get("enrollment"))
     if not enrollment.semester.is_current:
         messages.error(request, "Assessment is only available for the active semester.")
     elif not enrollment.enrollment_subjects.exists():
@@ -303,21 +372,7 @@ def assess_enrollment(request):
     else:
         enrollment.status = Enrollment.Status.ASSESSED
         enrollment.save(update_fields=["status"])
-        ledger, _ = StudentLedger.objects.get_or_create(student=student, semester=enrollment.semester, defaults={"academic_year": enrollment.academic_year})
-        tuition = (enrollment.total_units * Decimal("1250.00")).quantize(Decimal("0.01"))
-        Transaction.objects.get_or_create(
-            ledger=ledger, reference_number=f"DEMO-{enrollment.pk:05d}-TU",
-            defaults={
-                "transaction_date": timezone.localdate(), "posted_date": timezone.localdate(),
-                "details": "Tuition assessment", "debit": tuition,
-            },
-        )
-        Notification.objects.create(
-            user=student.user,
-            title="Enrollment payment reminder",
-            body=f"Your fictional assessment is ready. Demo balance due: ₱{ledger.balance:,.2f}.",
-        )
-        messages.success(request, f"Assessment complete. Fictional tuition charge: ₱{tuition:,.2f}.")
+        messages.success(request, "Assessment submitted for administrator review.")
     return redirect("enrollment")
 
 
@@ -325,42 +380,16 @@ def assess_enrollment(request):
 @require_POST
 @transaction.atomic
 def pay_enrollment_fee(request):
-    student = _student(request.user)
-    enrollment = get_object_or_404(Enrollment, pk=request.POST.get("enrollment"), student=student)
-    if not enrollment.semester.is_current:
-        messages.error(request, "Payment is only available for the active semester.")
-    elif enrollment.payment_completed:
-        messages.info(request, "The simulated fee payment is already complete.")
-    elif enrollment.status != Enrollment.Status.ASSESSED:
-        messages.error(request, "Complete the enrollment assessment first.")
-    else:
-        ledger = get_object_or_404(StudentLedger, student=student, semester=enrollment.semester)
-        Transaction.objects.get_or_create(
-            ledger=ledger, reference_number=f"DEMO-{enrollment.pk:05d}-PM",
-            defaults={
-                "transaction_date": timezone.localdate(), "posted_date": timezone.localdate(),
-                "details": "Demo enrollment payment", "credit": ledger.balance,
-            },
-        )
-        enrollment.status = Enrollment.Status.OFFICIAL
-        enrollment.payment_completed = True
-        enrollment.save(update_fields=["status", "payment_completed"])
-        Notification.objects.create(
-            user=student.user,
-            title="Enrollment confirmed",
-            body=f"Demo enrollment completed for {enrollment.semester}.",
-        )
-        messages.success(request, "Demo fee payment recorded. Demo enrollment completed.")
-    return redirect("enrollment")
+    raise PermissionDenied("Only administrators can record payments.")
 
 
 @login_required
 def curriculum(request):
-    student = _student(request.user)
+    student = _student(request)
     subjects = _curriculum_subjects(student).prefetch_related("prerequisites").order_by("year_level", "semester", "code")
-    passed_ids = set(Grade.objects.filter(enrollment_subject__enrollment__student=student, status="Passed").values_list("enrollment_subject__section__subject_id", flat=True))
-    failed_ids = set(Grade.objects.filter(enrollment_subject__enrollment__student=student, status="Failed").values_list("enrollment_subject__section__subject_id", flat=True))
-    current_ids = set(EnrollmentSubject.objects.filter(enrollment__student=student, enrollment__status__in=["draft", "assessed", "paid", "official"]).values_list("section__subject_id", flat=True))
+    passed_ids = set(Grade.objects.filter(enrollment_subject__enrollment__in=student.portal_enrollments, status="Passed").values_list("enrollment_subject__section__subject_id", flat=True))
+    failed_ids = set(Grade.objects.filter(enrollment_subject__enrollment__in=student.portal_enrollments, status="Failed").values_list("enrollment_subject__section__subject_id", flat=True))
+    current_ids = set(EnrollmentSubject.objects.filter(enrollment__in=student.portal_enrollments, enrollment__status__in=["draft", "assessed", "paid", "official"]).values_list("section__subject_id", flat=True))
     status_by_id = {subject_id: "Passed" for subject_id in passed_ids}
     status_by_id.update({subject_id: "Failed" for subject_id in failed_ids if subject_id not in passed_ids})
     status_by_id.update({subject_id: "Currently Enrolled" for subject_id in current_ids if subject_id not in passed_ids | failed_ids})
@@ -371,7 +400,7 @@ def curriculum(request):
 
 @login_required
 def faculty_evaluation(request):
-    student = _student(request.user)
+    student = _student(request)
     form = EvaluationForm(request.POST or None, student=student)
     if request.method == "POST" and form.is_valid():
         faculty = form.cleaned_data["faculty"]
@@ -415,8 +444,10 @@ def mark_notification_read(request, notification_id):
 
 @login_required
 def study_load(request):
-    student = _student(request.user)
-    enrollment = Enrollment.objects.filter(student=student, semester=_current_semester()).first()
+    student = _student(request)
+    semesters = Semester.objects.filter(enrollment__in=student.portal_enrollments)
+    semester = _semester_filter(request, semesters)[0]
+    enrollment = student.portal_enrollments.filter(semester=semester).first()
     lines = []
     if enrollment:
         lines = list(enrollment.enrollment_subjects.select_related("section__subject").all())
@@ -425,9 +456,7 @@ def study_load(request):
 
 @login_required
 def statement(request):
-    student = _student(request.user)
-    ledger = StudentLedger.objects.filter(student=student, semester=_current_semester()).first()
-    return render(request, "portal/statement.html", {"student": student, "ledger": ledger})
+    return _ledger_page(request, "portal/statement.html")
 
 
 @login_required

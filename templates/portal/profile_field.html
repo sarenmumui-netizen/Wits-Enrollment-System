@@ -1,0 +1,5 @@
+<div class="profile-field">
+  <label for="{{ field.id_for_label }}">{% if field.field.required %}<span class="required">*</span>{% endif %}{% if caption %}{{ caption }}{% else %}{{ field.label|title }}{% endif %}</label>
+  {{ field }}
+  {{ field.errors }}
+</div>

@@ -17,7 +17,6 @@
     {% endif %}
   </div>
     {% if request.user.role == "student" and request.user.student_profile %}
-      {% with student=request.user.student_profile %}
         <p class="prototype-note">
           Unofficial educational demo · {{ student.student_number }} · {{ student.program.name }}<br>
           Admission Status: {{ student.admission_status }} · {{ student.year_level_label }} · Section {{ student.section }}
@@ -28,7 +27,6 @@
             &middot; Simulated fee payment: {{ enrollment.payment_completed|yesno:"Done,Pending" }}
           {% endif %}
         </p>
-      {% endwith %}
     {% endif %}
   <form method="get" action="#subjects" class="grades-controls mt-2 mb-3">
     {% include "portal/grade_filters.html" %}

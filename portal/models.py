@@ -1,10 +1,12 @@
 from decimal import Decimal
+from secrets import token_hex
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 
 class User(AbstractUser):
@@ -37,6 +39,16 @@ class Program(models.Model):
 
 
 class StudentProfile(models.Model):
+    use_sample_records = models.BooleanField(default=False, editable=False)
+
+    @property
+    def portal_enrollments(self):
+        return self.enrollments.filter(is_sample=self.use_sample_records)
+
+    @property
+    def portal_ledgers(self):
+        return self.ledgers.filter(is_sample=self.use_sample_records)
+
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="student_profile")
     student_number = models.CharField(max_length=24, unique=True)
     program = models.ForeignKey(Program, on_delete=models.PROTECT)
@@ -47,6 +59,62 @@ class StudentProfile(models.Model):
     address = models.TextField(blank=True)
     guardian_name = models.CharField(max_length=120, blank=True)
     guardian_contact = models.CharField(max_length=32, blank=True)
+
+    curriculum_year = models.CharField(max_length=16, blank=True)
+    picture = models.BinaryField(blank=True, null=True)
+    middle_name = models.CharField(max_length=150, blank=True)
+    suffix = models.CharField(max_length=24, blank=True)
+    gender = models.CharField(max_length=48, blank=True)
+    contact_email = models.EmailField("email address", blank=True)
+    citizenship = models.CharField(max_length=80, blank=True)
+    birthdate = models.DateField(null=True, blank=True)
+    civil_status = models.CharField(max_length=48, blank=True)
+    religion = models.CharField(max_length=100, blank=True)
+    place_of_birth = models.CharField(max_length=180, blank=True)
+    birth_rank = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(1)])
+    disability = models.CharField(max_length=160, blank=True)
+    parking_space = models.CharField(max_length=100, blank=True)
+    residence = models.CharField("residence while enrolled", max_length=120, blank=True)
+    facebook = models.CharField("Facebook account", max_length=200, blank=True)
+    region = models.CharField(max_length=100, blank=True)
+    province = models.CharField(max_length=100, blank=True)
+    municipality = models.CharField(max_length=100, blank=True)
+    telephone = models.CharField(max_length=32, blank=True)
+    same_address = models.BooleanField("same as permanent address", default=False)
+    current_address = models.TextField(blank=True)
+    current_region = models.CharField(max_length=100, blank=True)
+    current_province = models.CharField(max_length=100, blank=True)
+    current_municipality = models.CharField(max_length=100, blank=True)
+    current_telephone = models.CharField(max_length=32, blank=True)
+    foreign_address = models.CharField(max_length=300, blank=True)
+    father_name = models.CharField(max_length=150, blank=True)
+    father_contact = models.CharField(max_length=32, blank=True)
+    father_occupation = models.CharField(max_length=120, blank=True)
+    mother_name = models.CharField(max_length=150, blank=True)
+    mother_contact = models.CharField(max_length=32, blank=True)
+    mother_occupation = models.CharField(max_length=120, blank=True)
+    guardian_occupation = models.CharField(max_length=120, blank=True)
+    emergency_name = models.CharField(max_length=150, blank=True)
+    emergency_contact = models.CharField(max_length=32, blank=True)
+    emergency_occupation = models.CharField(max_length=120, blank=True)
+    emergency_relationship = models.CharField(max_length=80, blank=True)
+    other_information = models.TextField(max_length=1500, blank=True)
+
+    address_fields = ("address", "region", "province", "municipality", "telephone")
+
+    def clean(self):
+        if self.birthdate and self.birthdate > timezone.localdate():
+            raise ValidationError({"birthdate": "Birthdate cannot be in the future."})
+        if self.same_address:
+            for field in self.address_fields:
+                setattr(self, "current_" + field, getattr(self, field))
+
+    @property
+    def age(self):
+        if self.birthdate:
+            today = timezone.localdate()
+            born = self.birthdate
+            return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
 
     @property
     def year_level_label(self):
@@ -205,6 +273,7 @@ class ClassSchedule(models.Model):
 
 
 class Enrollment(models.Model):
+    is_sample = models.BooleanField(default=False)
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
         DRAFT = "draft", "In Progress"
@@ -216,6 +285,7 @@ class Enrollment(models.Model):
     academic_year = models.ForeignKey(AcademicYear, on_delete=models.PROTECT)
     semester = models.ForeignKey(Semester, on_delete=models.PROTECT)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+    year_level = models.PositiveSmallIntegerField(null=True, blank=True)
     payment_completed = models.BooleanField(
         "Simulated enrollment fee payment completed", default=False,
         help_text="Local demo only. Changing this flag does not post a ledger transaction.",
@@ -234,10 +304,10 @@ class Enrollment(models.Model):
         return "Pending" if self.status == self.Status.PENDING else "In Progress"
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["student", "semester"], name="unique_student_enrollment_term")]
+        constraints = [models.UniqueConstraint(fields=["student", "semester", "is_sample"], name="unique_student_enrollment_term")]
 
     def __str__(self):
-        return f"{self.student} / {self.semester}"
+        return f"{self.student} / {self.semester}" + (" [Sample]" if self.is_sample else "")
 
     def clean(self):
         if self.semester_id and self.academic_year_id != self.semester.academic_year_id:
@@ -283,6 +353,7 @@ class EnrollmentSubject(models.Model):
 
 class Grade(models.Model):
     enrollment_subject = models.OneToOneField(EnrollmentSubject, on_delete=models.CASCADE, related_name="grade")
+    remarks = models.CharField(max_length=180, blank=True)
     legacy_percentages = models.JSONField(null=True, editable=False, verbose_name="Archived percentage record")
     mark_validators = [MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("5.00"))]
     prelim = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True, validators=mark_validators)
@@ -322,28 +393,60 @@ class Grade(models.Model):
 
 
 class StudentLedger(models.Model):
+    is_sample = models.BooleanField(default=False)
     student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE, related_name="ledgers")
     academic_year = models.ForeignKey(AcademicYear, on_delete=models.PROTECT)
     semester = models.ForeignKey(Semester, on_delete=models.PROTECT)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["student", "semester"], name="unique_student_ledger_term")]
+        constraints = [models.UniqueConstraint(fields=["student", "semester", "is_sample"], name="unique_student_ledger_term")]
 
     @property
     def balance(self):
         totals = self.transactions.aggregate(debit=models.Sum("debit"), credit=models.Sum("credit"))
-        return (totals["debit"] or Decimal("0")) - (totals["credit"] or Decimal("0"))
+        return (totals["debit"] or Decimal("0")).quantize(Decimal("0.01")) - (
+            totals["credit"] or Decimal("0")
+        ).quantize(Decimal("0.01"))
+
+    def __str__(self):
+        return f"{self.student} / {self.semester}" + (" [Sample]" if self.is_sample else "")
+
+    def clean(self):
+        if self.semester_id and self.semester.academic_year_id != self.academic_year_id:
+            raise ValidationError("Select the academic year of the semester.")
+
+
+def prototype_reference():
+    return "PT-" + token_hex(8).upper()
 
 
 class Transaction(models.Model):
+    CHARGES = ("Tuition Fee", "Miscellaneous Fee", "Other Charges", "Laboratory Fees")
+    PAYMENTS = ("Enrollment Payment", "Prelim Payment", "Midterm Payment",
+                "Semi-Final Payment", "Final Payment", "Online Payment")
+    category = models.CharField(max_length=32, blank=True, choices=[(c, c) for c in CHARGES + PAYMENTS])
     ledger = models.ForeignKey(StudentLedger, on_delete=models.CASCADE, related_name="transactions")
     transaction_date = models.DateField()
     posted_date = models.DateField()
     details = models.CharField(max_length=180)
-    reference_number = models.CharField(max_length=32)
+    reference_number = models.CharField(
+        max_length=32, unique=True, blank=True, default=prototype_reference,
+        help_text="Internal prototype reference. Leave blank to generate one.",
+    )
     debit = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"), validators=[MinValueValidator(Decimal("0"))])
     credit = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"), validators=[MinValueValidator(Decimal("0"))])
     processed_by = models.CharField(max_length=100, default="Demo Registrar")
+
+    def clean(self):
+        if self.category and self.debit is not None and self.credit is not None:
+            amount, unused = (self.debit, self.credit) if self.category in self.CHARGES else (self.credit, self.debit)
+            if amount <= 0 or unused != 0:
+                raise ValidationError("Enter a positive debit for a fee or a positive credit for a payment, never both.")
+
+    def save(self, *args, **kwargs):
+        if not self.reference_number:
+            self.reference_number = prototype_reference()
+        super().save(*args, **kwargs)
 
     class Meta:
         ordering = ["transaction_date", "pk"]

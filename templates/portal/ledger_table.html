@@ -1,0 +1,32 @@
+  <div class="table-wrap"><table class="table portal-table ledger-table"><thead>
+    <tr>
+      <th>Transaction Date</th>
+      <th>Date Posted</th>
+      <th>Transaction Details</th>
+      <th>Reference Number</th>
+      <th>Debit</th>
+      <th>Credit</th>
+      <th>Balance</th>
+      <th>Processed By</th>
+    </tr></thead>
+  <tbody>{% for row in transactions %}<tr>
+      <td>{{ row.transaction_date|date:"m/d/Y" }}</td>
+      <td>{% if row.posted_date %}{{ row.posted_date|date:"m/d/Y" }}{% endif %}</td>
+      <td>{% if row.category %}{{ row.category }}{% if row.details %} — {% endif %}{% endif %}{{ row.details }}</td>
+      <td>{{ row.reference_number }}</td>
+      <td>{% if row.debit %}₱{{ row.debit|floatformat:"2g" }}{% endif %}</td>
+      <td>{% if row.credit %}₱{{ row.credit|floatformat:"2g" }}{% endif %}</td>
+      <td>₱{{ row.running_balance|floatformat:"2g" }}</td>
+      <td>{{ row.processed_by }}</td>
+    </tr>{% empty %}<tr><td colspan="8" class="text-center text-muted py-4">No transactions recorded for this term.</td>
+    </tr>{% endfor %}</tbody>
+  {% if not hide_totals %}
+  <tfoot>
+    <tr><th colspan="4" class="text-end">Semester totals</th>
+      <th>₱{{ totals.charges|floatformat:"2g" }}</th>
+      <th>₱{{ totals.credits|floatformat:"2g" }}</th>
+      <th>₱{{ totals.balance|floatformat:"2g" }}</th>
+      <th></th>
+    </tr></tfoot>
+  {% endif %}
+  </table></div>
