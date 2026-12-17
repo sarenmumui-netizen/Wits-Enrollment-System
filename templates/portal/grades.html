@@ -5,7 +5,7 @@
 <section class="reference-card grades-card">
   <div class="grades-information">
     <div class="grade-info-column">
-      <div><strong>Student Name:</strong><span>{{ student.user.last_name }}, {{ student.user.first_name }}</span></div>
+      <div><strong>Student Name:</strong><span>{{ student.display_name }}</span></div>
       <div><strong>Program:</strong><span>{{ student.program.name|upper }}</span></div>
       <div><strong>Admission Status:</strong><span>{{ student.admission_status }}</span></div>
       <div><strong>Academic Year:</strong><span>{% if semester %}{{ semester.academic_year.label }}{% else %}—{% endif %}</span></div>

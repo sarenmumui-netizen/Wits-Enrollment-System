@@ -11,6 +11,7 @@ from portal.models import (
     Semester, StudentLedger, StudentProfile, Subject, Transaction, User,
 )
 
+PROTOTYPE_LOGIN = "22-3361-845"
 rng = SystemRandom()
 COURSES = """CE131 2 Civil Engineering Orientation
 CHEM131 3 Chemistry for Engineers (Lec)
@@ -113,7 +114,7 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, **options):
         student = StudentProfile.objects.select_for_update().filter(
-            student_number="22-3361-845", user__username="22-3361-845",
+            student_number=PROTOTYPE_LOGIN, user__username=PROTOTYPE_LOGIN,
             user__role=User.Role.STUDENT, program__code="BSCE",
         ).first()
         if not student:
@@ -126,13 +127,15 @@ class Command(BaseCommand):
 
 
 @transaction.atomic
-def populate_sample(student):
+def populate_sample(student, *, progress=None):
     """Generate records for a provisioned profile without reading another student's data."""
     if student.enrollments.filter(is_sample=True).exists() or student.ledgers.filter(is_sample=True).exists():
         raise CommandError("Sample records already exist. Nothing changed.")
     program = student.program
     faculty = {}
     for index, block in enumerate(COURSES.split("\n\n")):
+        if progress:
+            progress(f"Preparing fictional semester {index + 1} of 5...")
         level = index // 2 + 1
         year = 2023 + level
         second = index % 2

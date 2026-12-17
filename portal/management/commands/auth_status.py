@@ -7,6 +7,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
 from portal.models import User
+from .prototype_login import DEMO_EMAIL, PREVIOUS, PROTOTYPE_LOGIN
 
 
 class Command(BaseCommand):
@@ -63,8 +64,10 @@ class Command(BaseCommand):
         ):
             self.stdout.write(f"{label}: {counts[key]}")
 
-        classroom = User.objects.filter(username="CLASS-DEMO-01", email="class-demo-01@example.invalid",
-                                        role=User.Role.STUDENT, student_profile__use_sample_records=True).first()
+        classroom = User.objects.filter(
+            username__in=(PREVIOUS, PROTOTYPE_LOGIN), email=DEMO_EMAIL,
+            role=User.Role.STUDENT, student_profile__use_sample_records=True,
+        ).first()
         administrator = User.objects.filter(username="classroom-admin", email="classroom-admin@example.invalid",
                                             is_staff=True, is_superuser=True).first()
         for label, account in (("student", classroom), ("administrator", administrator)):
@@ -83,14 +86,8 @@ class Command(BaseCommand):
             from portal.management.commands.create_classroom_account import hidden_input
 
             admin = options["verify"] == "admin"
-            username = "classroom-admin" if admin else "CLASS-DEMO-01"
-            accounts = User.objects.filter(username=username, is_active=True,
-                                           email=f"{username.lower()}@example.invalid")
-            if admin:
-                accounts = accounts.filter(is_staff=True, is_superuser=True)
-            else:
-                accounts = accounts.filter(role=User.Role.STUDENT, student_profile__use_sample_records=True)
-            encoded = accounts.values_list("password", flat=True).first()
+            account = administrator if admin else classroom
+            encoded = account.password if account and account.is_active else None
             if not encoded:
                 raise CommandError("No active matching classroom account.")
             # No setter: verification cannot upgrade or rewrite the stored hash.

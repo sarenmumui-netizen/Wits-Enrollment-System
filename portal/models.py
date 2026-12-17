@@ -40,6 +40,17 @@ class Program(models.Model):
 
 class StudentProfile(models.Model):
     use_sample_records = models.BooleanField(default=False, editable=False)
+    sample_display_name = models.CharField(
+        "Fictional display name", max_length=150, blank=True,
+        help_text="Shown on sample records only. Use a fictional name. Leave blank for Alex Example.",
+    )
+
+    @property
+    def display_name(self):
+        if self.use_sample_records:
+            return self.sample_display_name.strip() or "Alex Example"
+        return self.user.get_full_name() or self.user.get_username()
+
 
     @property
     def portal_enrollments(self):
@@ -122,7 +133,7 @@ class StudentProfile(models.Model):
         return labels.get(self.year_level, "Unspecified")
 
     def __str__(self):
-        return f"{self.student_number} — {self.user}"
+        return f"{self.student_number} — {self.display_name}"
 
 
 class FacultyProfile(models.Model):

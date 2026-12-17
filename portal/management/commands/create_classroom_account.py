@@ -1,7 +1,3 @@
-import sys
-import warnings
-from getpass import GetPassWarning, getpass
-
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
@@ -9,18 +5,28 @@ from django.db import transaction
 from django.db.models import Q
 
 from portal.models import Program, StudentProfile, User
+from portal.private_input import hidden_input
 from .seed_ce_sample import populate_sample
 
 
-def hidden_input(prompt):
-    if not sys.stdin.isatty():
-        raise CommandError("Use a private interactive terminal.")
+def prompt_password(user, output):
+    output.write("Input is hidden. Press Enter after each password, or Ctrl+C to cancel.")
+    output.flush()
+    password = hidden_input("New password: ")
+    output.write("First entry received. Enter the same password again.")
+    output.flush()
+    confirmation = hidden_input("Confirm password: ")
+    output.write("Confirmation received. Checking both entries...")
+    output.flush()
+    if not password or password != confirmation:
+        raise CommandError("Passwords are empty or do not match.")
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", GetPassWarning)
-            return getpass(prompt)
-    except (GetPassWarning, EOFError):
-        raise CommandError("Hidden password input unavailable.") from None
+        validate_password(password, user)
+    except ValidationError as error:
+        raise CommandError(" ".join(error.messages)) from None
+    output.write("Password confirmed. Hashing securely...")
+    output.flush()
+    user.set_password(password)
 
 
 class Command(BaseCommand):
@@ -60,15 +66,7 @@ class Command(BaseCommand):
         user = User(username=username, email=email, first_name="Casey" if admin else "Alex",
                     last_name="Example", role=User.Role.ADMIN if admin else User.Role.STUDENT,
                     is_staff=admin, is_superuser=admin)
-        password = hidden_input("New password: ")
-        confirmation = hidden_input("Confirm password: ")
-        if not password or password != confirmation:
-            raise CommandError("Passwords are empty or do not match.")
-        try:
-            validate_password(password, user)
-        except ValidationError as error:
-            raise CommandError(" ".join(error.messages)) from None
-        user.set_password(password)
+        prompt_password(user, self.stdout)
         with transaction.atomic():
             user.save(force_insert=True)
             if not admin:

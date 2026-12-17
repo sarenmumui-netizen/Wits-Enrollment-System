@@ -24,8 +24,10 @@
     </a>
     <div class="dropdown">
       <button class="profile-menu dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-        <span class="avatar">{{ request.user.first_name|first|default:request.user.username|first|upper }}</span>
-        <span class="profile-label"><strong>{{ request.user.get_full_name|default:request.user.username }}</strong><small>{% if request.user.role == "student" %}{{ request.user.student_profile.student_number }}{% else %}{{ request.user.get_role_display }}{% endif %}</small></span>
+        {% with name=request.user.student_profile.display_name|default:request.user.get_full_name|default:request.user.username %}
+        <span class="avatar">{{ name|first|upper }}</span>
+        <span class="profile-label"><strong>{{ name }}</strong><small>{% if request.user.role == "student" %}{{ request.user.student_profile.student_number }}{% else %}{{ request.user.get_role_display }}{% endif %}</small></span>
+        {% endwith %}
       </button>
       <ul class="dropdown-menu dropdown-menu-end">
         {% if request.user.role == "student" %}<li><a class="dropdown-item" href="{% url 'profile' %}"><i class="fa-regular fa-user me-2"></i>My Profile</a></li>{% endif %}

@@ -19,7 +19,7 @@
     <div class="profile-grid identity">
       <label>Student ID No.<input readonly value="{{ student.student_number|default:'—' }}"></label>
       <div class="profile-photo">
-        {% if student.picture %}<img src="{% url 'profile-picture' %}" alt="Profile picture">{% else %}<span aria-hidden="true">{{ student.user.first_name|first }}{{ student.user.last_name|first }}</span>{% endif %}
+        {% if student.picture %}<img src="{% url 'profile-picture' %}" alt="Profile picture">{% else %}<span aria-hidden="true">{{ student.display_name|first|upper }}</span>{% endif %}
         <div>{% include "portal/profile_field.html" with field=form.photo caption="Profile Picture" %}
           <small>JPEG or PNG, up to 3 MB</small>
           {% if student.picture %}<label>{{ form.remove_photo }} Remove picture</label>{% endif %}
@@ -27,10 +27,14 @@
       </div>
     </div>
     <div class="profile-grid">
+      {% if student.use_sample_records %}
+      <label>Fictional Display Name<input readonly value="{{ student.display_name }}"></label>
+      {% else %}
       <label>Family Name<input readonly value="{{ student.user.last_name|default:'—' }}"></label>
       <label>First Name<input readonly value="{{ student.user.first_name|default:'—' }}"></label>
       {% include "portal/profile_field.html" with field=form.middle_name %}
       <div><label for="id_suffix">Suffix</label> <label>{{ form.no_suffix }} No Suffix</label>{{ form.suffix }}{{ form.suffix.errors }}</div>
+      {% endif %}
       {% include "portal/profile_field.html" with field=form.gender %}
       {% include "portal/profile_field.html" with field=form.contact_email %}
       {% include "portal/profile_field.html" with field=form.contact_number %}

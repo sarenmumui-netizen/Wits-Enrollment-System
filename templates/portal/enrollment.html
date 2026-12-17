@@ -28,7 +28,7 @@
   {% if enrollment.status == "official" %}<h2 class="registration-result">YOU ARE NOW ENROLLED</h2>{% endif %}
 <div class="card portal-card enrollment-info-card mb-3">
 <div class="enrollment-info-grid info-grid">
-<div class="info-item"><small>Student Name</small><strong>{{ student.user.get_full_name }}</strong></div><div class="info-item"><small>Student No.</small><strong>{{ student.student_number }}</strong></div>
+<div class="info-item"><small>Student Name</small><strong>{{ student.display_name }}</strong></div><div class="info-item"><small>Student No.</small><strong>{{ student.student_number }}</strong></div>
 <div class="info-item"><small>Program</small><strong>{{ student.program.name|upper }}</strong></div><div class="info-item"><small>Year Level</small><strong>{{ student.year_level_label }}</strong></div>
 <div class="info-item"><small>Academic Year</small><strong>{{ semester.academic_year.label|default:"—" }}</strong></div><div class="info-item"><small>Term</small><strong>{{ semester.get_term_display|default:"—" }}</strong></div>
 <div class="info-item"><small>Status</small><strong>{{ student.admission_status }}</strong></div><div class="info-item"><small>Max Units</small><strong>{{ maximum_units }}</strong></div>

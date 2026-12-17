@@ -18,7 +18,7 @@
   </div>
     {% if request.user.role == "student" and request.user.student_profile %}
         <p class="prototype-note">
-          Unofficial educational demo · {{ student.student_number }} · {{ student.program.name }}<br>
+          Unofficial educational demo · {{ student.display_name }} · {{ student.student_number }} · {{ student.program.name }}<br>
           Admission Status: {{ student.admission_status }} · {{ student.year_level_label }} · Section {{ student.section }}
           {% if semester %}· {{ semester.academic_year.starts_on.year }} - {{ semester.academic_year.ends_on.year }} · {{ semester.get_term_display }}{% endif %}
           <br>Maximum units: {{ student.program.maximum_units }}

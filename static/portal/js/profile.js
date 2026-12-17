@@ -33,8 +33,10 @@
   function syncSuffix() {
     fields.suffix.disabled = fields.no_suffix.checked;
   }
-  fields.no_suffix.addEventListener("change", syncSuffix);
-  syncSuffix();
+  if (fields.no_suffix) {
+    fields.no_suffix.addEventListener("change", syncSuffix);
+    syncSuffix();
+  }
 
   fields.birthdate.max = editor.dataset.today;
   function updateAge() {

@@ -87,10 +87,9 @@ class SampleTests(TestCase):
             self.assertNotContains(account, "Sample Cashier")
             self.assertNotContains(account, "Semester totals")
             self.assertNotContains(account, "ledger-breakdown")
-            self.assertNotContains(account, "<footer")
             self.assertContains(self.client.get(reverse("statement"), params), "Semester totals")
             self.assertContains(account, '<h2 class="ledger-title">Student Ledger</h2>')
-            self.assertNotContains(account, "Prototype — Sample Records")
+            self.assertContains(account, "Prototype — Sample Records", count=1)
             self.assertEqual(len(set(references)), len(references))
             for i in range(4):
                 self.assertEqual(rows[2*i+4].credit + rows[2*i+5].credit,
@@ -138,3 +137,35 @@ class SampleTests(TestCase):
         self.assertEqual(updated.processed_by, "Joshua Miguel Flores")
         self.client.post(reverse("admin:portal_transaction_delete", args=[pk]), {"post": "yes"})
         self.assertEqual(ledger.balance, 0)
+
+    def test_admin_display_name_is_shared_and_does_not_change_records(self):
+        student = self.student
+        login = student.user
+        credentials = (login.username, login.password)
+        grades = list(Grade.objects.order_by("pk").values())
+        payments = list(Transaction.objects.order_by("pk").values())
+        self.client.force_login(self.admin)
+        url = reverse("admin:portal_studentprofile_change", args=[student.pk])
+        self.assertContains(self.client.get(url), "Fictional display name")
+        result = self.client.post(url, {
+            "sample_display_name": "Jamie Example", "program": student.program_id,
+            "section": student.section, "year_level": student.year_level,
+            "admission_status": student.admission_status, "curriculum_year": student.curriculum_year,
+            "_save": "Save",
+        })
+        self.assertEqual(result.status_code, 302)
+        login.refresh_from_db()
+        self.assertTrue((login.username, login.password) == credentials)
+        self.client.force_login(login)
+        for page in ("dashboard", "profile", "grades", "account", "study-load", "statement"):
+            response = self.client.get(reverse(page))
+            header, content = response.content.decode().split("</header>", 1)
+            self.assertIn("Jamie Example", header, page)
+            self.assertIn("Jamie Example", content.split("<main", 1)[1], page)
+            self.assertNotContains(response, "Alex Example")
+            self.assertContains(response, "Prototype — Sample Records")
+        self.client.post(reverse("profile"), {"contact_number": "555", "sample_display_name": "Changed"})
+        student.refresh_from_db()
+        self.assertEqual(student.display_name, "Jamie Example")
+        self.assertEqual(list(Grade.objects.order_by("pk").values()), grades)
+        self.assertEqual(list(Transaction.objects.order_by("pk").values()), payments)

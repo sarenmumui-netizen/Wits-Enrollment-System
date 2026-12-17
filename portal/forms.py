@@ -111,6 +111,9 @@ class ProfileForm(ProfilePhotoForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.instance.use_sample_records:
+            for name in ("middle_name", "suffix", "no_suffix"):
+                self.fields.pop(name)
         self.initial["no_suffix"] = not self.instance.suffix
         self.initial["contact_email"] = self.instance.contact_email or self.instance.user.email
         for prefix in ("", "current_"):

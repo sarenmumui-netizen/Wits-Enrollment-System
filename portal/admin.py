@@ -258,9 +258,24 @@ class ProgramAdmin(admin.ModelAdmin):
 class StudentProfileAdmin(admin.ModelAdmin):
     form = ProfilePhotoForm
     readonly_fields = ("age",)
-    list_display = ("student_number", "user", "program", "year_level", "section")
-    search_fields = ("student_number", "user__username", "user__first_name", "user__last_name")
-    list_filter = ("program", "year_level")
+    list_display = ("student_number", "display_name", "use_sample_records", "program", "year_level", "section")
+    list_select_related = ("user", "program")
+    search_fields = ("student_number", "sample_display_name", "user__username", "user__first_name", "user__last_name")
+    list_filter = ("use_sample_records", "program", "year_level")
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        if obj and obj.use_sample_records:
+            fields += ("user", "student_number", "use_sample_records")
+        if not (obj and obj.use_sample_records and request.user.can_manage_grades):
+            fields += ("sample_display_name",)
+        return fields
+
+    def save_model(self, request, obj, form, change):
+        if change and form.changed_data == ["sample_display_name"]:
+            obj.save(update_fields=["sample_display_name"])
+            return
+        super().save_model(request, obj, form, change)
 
 
 admin.site.register([

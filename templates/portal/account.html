@@ -5,7 +5,7 @@
 <section class="reference-card ledger-card">
   <h2 class="ledger-title">Student Ledger</h2>
   <div class="ledger-student-grid">
-    <div><strong>Student Name</strong><span>{{ student.user.last_name }}, {{ student.user.first_name }}</span></div><div><strong>Student ID.</strong><span>{{ student.student_number }}</span></div>
+    <div><strong>Student Name</strong><span>{{ student.display_name }}</span></div><div><strong>Student ID.</strong><span>{{ student.student_number }}</span></div>
     <div><strong>Program</strong><span>{{ student.program.code }}</span></div><div><strong>Year Level</strong><span>{% if enrollment.year_level %}Year {{ enrollment.year_level }}{% else %}{{ student.year_level_label }}{% endif %}</span></div>
   </div>
   <form method="get" class="ledger-filters">
@@ -30,5 +30,3 @@
   });
 </script>
 {% endblock %}
-
-{% block sample_footer %}{% endblock %}
