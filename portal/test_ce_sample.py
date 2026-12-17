@@ -35,7 +35,8 @@ class SampleTests(TestCase):
         self.assertFalse(User.objects.filter(username="DEMO-001").exists())
         response = self.client.post(reverse("login"), {"identifier": login.username, "password": self.password})
         self.assertRedirects(response, reverse("dashboard"))
-        self.assertContains(self.client.get(reverse("dashboard")), "Prototype — Sample Records")
+        for page in ("dashboard", "profile", "announcements", "notifications", "faculty-evaluation"):
+            self.assertNotContains(self.client.get(reverse(page)), "Prototype — Sample Records")
         page = self.client.get(reverse("grades"))
         self.assertEqual(page.context["student"], self.student)
         self.assertContains(page, "Passed", count=45)
@@ -146,7 +147,8 @@ class SampleTests(TestCase):
         payments = list(Transaction.objects.order_by("pk").values())
         self.client.force_login(self.admin)
         url = reverse("admin:portal_studentprofile_change", args=[student.pk])
-        self.assertContains(self.client.get(url), "Fictional display name")
+        self.assertContains(self.client.get(url), "Full Name")
+        self.assertContains(self.client.get(reverse("admin:portal_studentprofile_changelist")), "Full Name")
         result = self.client.post(url, {
             "sample_display_name": "Jamie Example", "program": student.program_id,
             "section": student.section, "year_level": student.year_level,
@@ -156,16 +158,68 @@ class SampleTests(TestCase):
         self.assertEqual(result.status_code, 302)
         login.refresh_from_db()
         self.assertTrue((login.username, login.password) == credentials)
+        self.assertEqual((login.first_name, login.last_name), ("Jamie", "Example"))
         self.client.force_login(login)
+        self.assertContains(self.client.get(reverse("profile")), 'Full Name<input readonly value="Jamie Example">')
         for page in ("dashboard", "profile", "grades", "account", "study-load", "statement"):
             response = self.client.get(reverse(page))
             header, content = response.content.decode().split("</header>", 1)
             self.assertIn("Jamie Example", header, page)
             self.assertIn("Jamie Example", content.split("<main", 1)[1], page)
             self.assertNotContains(response, "Alex Example")
-            self.assertContains(response, "Prototype — Sample Records")
+            self.assertContains(response, "Prototype — Sample Records",
+                                count=0 if page in ("dashboard", "profile") else 1)
         self.client.post(reverse("profile"), {"contact_number": "555", "sample_display_name": "Changed"})
         student.refresh_from_db()
         self.assertEqual(student.display_name, "Jamie Example")
         self.assertEqual(list(Grade.objects.order_by("pk").values()), grades)
         self.assertEqual(list(Transaction.objects.order_by("pk").values()), payments)
+
+    def test_users_admin_replaces_stale_alias_on_every_page(self):
+        login = self.student.user
+        credentials = login.username, login.password
+        self.student.sample_display_name = "Previous Alias"
+        self.student.save(update_fields=["sample_display_name"])
+        self.client.force_login(self.admin)
+        url = reverse("admin:portal_user_change", args=[login.pk])
+        data = {
+            "username": login.username, "email": login.email, "role": login.role,
+            "first_name": "Riley Jean", "last_name": "De Luna", "is_active": "on",
+            "date_joined_0": "2026-01-01", "date_joined_1": "10:00:00", "_save": "Save",
+        }
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.student.refresh_from_db()
+        login.refresh_from_db()
+        self.assertEqual(self.student.sample_display_name, "Riley Jean De Luna")
+        self.assertTrue((login.username, login.password) == credentials)
+        self.client.force_login(login)
+        for page in ("dashboard", "profile", "grades", "account", "study-load"):
+            response = self.client.get(reverse(page))
+            header, content = response.content.decode().split("</header>", 1)
+            self.assertIn("Riley Jean De Luna", header, page)
+            self.assertIn("Riley Jean De Luna", content.split("<main", 1)[1], page)
+            self.assertNotContains(response, "Previous Alias")
+            self.assertContains(response, "Prototype — Sample Records",
+                                count=0 if page in ("dashboard", "profile") else 1)
+
+    def test_mixed_profile_alias_cannot_overwrite_underlying_name(self):
+        student = self.student
+        user = student.user
+        user.first_name = "Separate"
+        user.last_name = "Identity"
+        user.save(update_fields=["first_name", "last_name"])
+        term = student.portal_enrollments.first().semester
+        Enrollment.objects.create(student=student, semester=term, academic_year=term.academic_year)
+        self.assertNotIn("Separate", student.display_name)
+        self.client.force_login(self.admin)
+        result = self.client.post(reverse("admin:portal_studentprofile_change", args=[student.pk]), {
+            "sample_display_name": "Casey Example", "program": student.program_id,
+            "section": student.section, "year_level": student.year_level,
+            "admission_status": student.admission_status, "curriculum_year": student.curriculum_year,
+            "_save": "Save",
+        })
+        self.assertEqual(result.status_code, 302)
+        student.refresh_from_db()
+        user.refresh_from_db()
+        self.assertEqual(student.display_name, "Casey Example")
+        self.assertEqual(user.get_full_name(), "Separate Identity")

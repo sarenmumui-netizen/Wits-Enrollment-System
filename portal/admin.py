@@ -28,6 +28,20 @@ class PortalUserAdmin(UserAdmin):
     list_display = ("username", "email", "first_name", "last_name", "role", "is_staff")
     list_filter = ("role", "is_staff", "is_active")
 
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if not change or obj.role != User.Role.STUDENT or obj.is_staff or obj.is_superuser:
+            return
+        profile = getattr(obj, "student_profile", None)
+        if not profile or not profile.use_sample_records:
+            return
+        # A deliberate name edit supersedes a stale alias. An unchanged save
+        # can reconcile an earlier edit on a dedicated classroom login.
+        edited = {"first_name", "last_name"}.intersection(form.changed_data)
+        if edited or (not form.changed_data and profile.sample_only and obj.get_full_name()):
+            profile.sample_display_name = obj.get_full_name()
+            profile.save(update_fields=["sample_display_name"])
+
 
 @admin.register(Announcement)
 class AnnouncementAdmin(admin.ModelAdmin):
@@ -254,14 +268,28 @@ class ProgramAdmin(admin.ModelAdmin):
     search_fields = ("code", "name")
 
 
+class StudentProfileAdminForm(ProfilePhotoForm):
+    def clean_sample_display_name(self):
+        name = " ".join(self.cleaned_data["sample_display_name"].split())
+        if name and "sample_display_name" in self.changed_data and self.instance.sample_only:
+            first, _, last = name.partition(" ")
+            if max(len(first), len(last)) > 150:
+                raise ValidationError("Edit long or compound names using the separate name fields under Users.")
+        return name
+
+
 @admin.register(StudentProfile)
 class StudentProfileAdmin(admin.ModelAdmin):
-    form = ProfilePhotoForm
+    form = StudentProfileAdminForm
     readonly_fields = ("age",)
-    list_display = ("student_number", "display_name", "use_sample_records", "program", "year_level", "section")
+    list_display = ("student_number", "full_name", "use_sample_records", "program", "year_level", "section")
     list_select_related = ("user", "program")
     search_fields = ("student_number", "sample_display_name", "user__username", "user__first_name", "user__last_name")
     list_filter = ("use_sample_records", "program", "year_level")
+
+    @admin.display(description="Full Name")
+    def full_name(self, obj):
+        return obj.display_name
 
     def get_readonly_fields(self, request, obj=None):
         fields = super().get_readonly_fields(request, obj)
@@ -272,6 +300,11 @@ class StudentProfileAdmin(admin.ModelAdmin):
         return fields
 
     def save_model(self, request, obj, form, change):
+        if (change and "sample_display_name" in form.changed_data
+                and obj.sample_display_name and obj.sample_only and request.user.has_perm("portal.change_user")):
+            first, _, last = obj.sample_display_name.partition(" ")
+            obj.user.first_name, obj.user.last_name = first, last
+            obj.user.save(update_fields=["first_name", "last_name"])
         if change and form.changed_data == ["sample_display_name"]:
             obj.save(update_fields=["sample_display_name"])
             return

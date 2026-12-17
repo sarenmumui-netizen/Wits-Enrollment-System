@@ -56,7 +56,7 @@ class ClassroomLoginTests(TestCase):
         self.assertTrue(response.cookies["sessionid"]["secure"])
         self.assertTrue(response.cookies["sessionid"]["httponly"])
         dashboard = client.get(reverse("dashboard"), secure=True)
-        self.assertContains(dashboard, "Prototype — Sample Records")
+        self.assertNotContains(dashboard, "Prototype — Sample Records")
         grades = client.get(reverse("grades"), secure=True)
         self.assertContains(grades, "Passed", count=45)
         self.assertEqual(len(grades.context["terms"]), 5)

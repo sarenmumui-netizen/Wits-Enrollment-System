@@ -41,16 +41,27 @@ class Program(models.Model):
 class StudentProfile(models.Model):
     use_sample_records = models.BooleanField(default=False, editable=False)
     sample_display_name = models.CharField(
-        "Fictional display name", max_length=150, blank=True,
-        help_text="Shown on sample records only. Use a fictional name. Leave blank for Alex Example.",
+        "Full Name", max_length=301, blank=True,
+        help_text="Use a fictional first name followed by the family name. "
+                  "For compound first names, edit the two fields under Users.",
     )
 
     @property
-    def display_name(self):
-        if self.use_sample_records:
-            return self.sample_display_name.strip() or "Alex Example"
-        return self.user.get_full_name() or self.user.get_username()
+    def sample_only(self):
+        return (self.use_sample_records and self.user.role == User.Role.STUDENT
+                and not self.user.is_staff and not self.user.is_superuser
+                and not self.enrollments.filter(is_sample=False).exists()
+                and not self.ledgers.filter(is_sample=False).exists())
 
+    @property
+    def display_name(self):
+        if not self.use_sample_records:
+            return self.user.get_full_name() or self.user.get_username()
+        if self.sample_display_name.strip():
+            return self.sample_display_name.strip()
+        if self.sample_only:
+            return self.user.get_full_name() or "Sample student"
+        return "Sample student"
 
     @property
     def portal_enrollments(self):
