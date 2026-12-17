@@ -312,7 +312,7 @@ body:has(.login-page) { margin: 0; }
 .main-content > .breadcrumb-line { line-height: 22px; margin-bottom: 10px; }
 .welcome-panel {
   position: relative;
-  margin-bottom: 100px;
+  margin-bottom: 0;
   height: calc(100vh - 220px);
   min-height: 450px;
   overflow: hidden;
@@ -348,39 +348,6 @@ body:has(.login-page) { margin: 0; }
   box-shadow: 6px 7px 12px #0004;
 }
 .dashboard-brand-heading span { display: block; color: var(--gold); }
-.prototype-note { margin: 0 0 14px; color: #666; font-size: 12px; }
-.dashboard-subjects { min-width: 0; }
-.dashboard-subjects .card-heading { flex-wrap: wrap; }
-.dashboard-subjects .prototype-note { overflow-wrap: anywhere; line-height: 1.65; }
-.dashboard-notice {
-  align-self: flex-start;
-  margin-bottom: 12px;
-  padding: 6px 10px;
-  border-left: 3px solid var(--maroon);
-  border-radius: 3px;
-  background: #faf4f5;
-  color: #55464a;
-  font-size: 12px;
-  line-height: 1.5;
-}
-.dashboard-notice strong { color: var(--maroon); }
-.dashboard-filters {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 205px)) max-content;
-  align-items: end;
-  gap: 12px;
-  margin: 0 0 16px;
-}
-.dashboard-filters .grades-filter { min-width: 0; gap: 5px; }
-.dashboard-filters .grades-filter label { font-size: 12px; }
-.dashboard-filters .grades-filter select, .dashboard-filters .btn {
-  min-width: 0;
-  width: 100%;
-  height: 36px;
-  font-size: 12px;
-}
-.dashboard-filters .btn { padding-inline: 18px; }
-
 /* Grades: paired student facts above the opt-in table. */
 .grades-card { min-height: 258px; padding: 22px 27px 14px; }
 .grades-information {
@@ -639,9 +606,6 @@ body:has(.login-page) { margin: 0; }
     font-size: clamp(16px, 4vw, 22px);
     overflow-wrap: anywhere;
   }
-  .dashboard-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .dashboard-filters .btn { grid-column: 1 / -1; }
-  .dashboard-filters .grades-filter select, .dashboard-filters .btn { height: 42px; }
   .dashboard-brand-heading span { font-size: 16px; }
   .grades-information { gap: 15px; }
   .grade-info-column>div { grid-template-columns: 105px 1fr; font-size: 10px; }
@@ -697,9 +661,6 @@ body:has(.login-page) { margin: 0; }
 }
 
 .sample-label { color: #73303a; font-size: 12px; font-weight: 600; }
-@media (max-width: 420px) {
-  .dashboard-filters { grid-template-columns: minmax(0, 1fr); }
-}
 @media print { .main-content .footer { display: flex !important; color: black; } }
 .semester-record { margin-top: 14px; border-top: 1px solid #ddd; }
 .semester-record summary { cursor: pointer; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 8px 0; font-size: 12px; }
