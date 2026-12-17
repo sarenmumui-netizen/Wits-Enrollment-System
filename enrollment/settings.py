@@ -1,20 +1,63 @@
 import os
 from secrets import token_urlsafe
 from pathlib import Path
+from urllib.parse import urlsplit
+
+from django.core.exceptions import ImproperlyConfigured
 
 from .database import configured_database
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
-DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+ON_RENDER = os.environ.get("RENDER", "").strip().lower() == "true"
+# If both variables exist, an explicit false must always win.
+_debug_flags = [os.environ[key] for key in ("DJANGO_DEBUG", "DEBUG") if key in os.environ]
+DEBUG = (all(flag.strip().lower() in {"true", "1", "yes", "on"} for flag in _debug_flags)
+         if _debug_flags else not ON_RENDER)
 if not DEBUG and not SECRET_KEY:
-    from django.core.exceptions import ImproperlyConfigured
-
     raise ImproperlyConfigured("Set DJANGO_SECRET_KEY when DEBUG is disabled.")
 if not SECRET_KEY:
     SECRET_KEY = token_urlsafe(64)
 
-ALLOWED_HOSTS = [host for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if host]
+def _entries(name):
+    for key in (name, "DJANGO_" + name):
+        for entry in os.environ.get(key, "").split(","):
+            if entry.strip():
+                yield entry.strip()
+
+
+def _endpoint(value):
+    try:
+        parsed = urlsplit(value if "://" in value else "https://" + value)
+        host = (parsed.hostname or "").rstrip(".")
+        port = parsed.port
+    except ValueError:
+        raise ImproperlyConfigured("Invalid host or CSRF origin in environment.") from None
+    if (not host or host.startswith(".") or "*" in host or any(c.isspace() for c in host)
+            or parsed.scheme not in {"http", "https"} or parsed.username is not None
+            or parsed.path not in {"", "/"} or parsed.query or parsed.fragment):
+        raise ImproperlyConfigured("Use exact hostnames or HTTP(S) origins without wildcards or paths.")
+    if ":" in host:
+        host = f"[{host}]"
+    origin = f"{parsed.scheme}://{host}"
+    if port is not None and port != (443 if parsed.scheme == "https" else 80):
+        origin += f":{port}"
+    return host, origin
+
+
+ALLOWED_HOSTS = list(dict.fromkeys(_endpoint(item)[0] for item in _entries("ALLOWED_HOSTS")))
+CSRF_TRUSTED_ORIGINS = list(dict.fromkeys(
+    _endpoint(item)[1] for item in _entries("CSRF_TRUSTED_ORIGINS")
+))
+_render_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+if _render_host:
+    _host, _ = _endpoint(_render_host)
+    if _host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_host)
+    if f"https://{_host}" not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(f"https://{_host}")
+if not ALLOWED_HOSTS and not ON_RENDER:
+    ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
