@@ -71,6 +71,12 @@ TEACHERS = {
 
 
 def sample_user(username, name, role):
+    existing = User.objects.filter(username=username).first()
+    if existing:
+        if (existing.role != role or existing.email != f"{username.lower()}@example.invalid"
+                or existing.is_staff or existing.has_usable_password()):
+            raise CommandError("Sample faculty identifier is already in use.")
+        return existing
     first, last = name.split()
     return User.objects.create_user(
         username=username, email=f"{username.lower()}@example.invalid",
@@ -115,55 +121,65 @@ class Command(BaseCommand):
         if student.use_sample_records:
             self.stdout.write("Existing sample records preserved.")
             return
-        program = student.program
-        faculty = {}
-        for index, block in enumerate(COURSES.split("\n\n")):
-            level = index // 2 + 1
-            year = 2023 + level
-            second = index % 2
-            label = f"{year}–{year + 1}"
-            ay = AcademicYear.objects.filter(label__in=[label, label.replace("–", "-")]).first()
-            if not ay:
-                ay = AcademicYear.objects.create(
-                    label=label, starts_on=date(year, 8, 1), ends_on=date(year + 1, 5, 31),
-                    is_current=index == 4 and not AcademicYear.objects.filter(is_current=True).exists(),
-                )
-            start = date(year + 1, 1, 5) if second else date(year, 8, 10)
-            term, _ = Semester.objects.get_or_create(
-                academic_year=ay, term="2nd" if second else "1st",
-                defaults=dict(starts_on=start, ends_on=start + timedelta(days=132),
-                              is_current=index == 4 and not Semester.objects.filter(is_current=True).exists()),
-            )
-            enrollment = Enrollment.objects.create(
-                student=student, is_sample=True, academic_year=ay, semester=term, status=Enrollment.Status.OFFICIAL,
-                payment_completed=True, year_level=level,
-            )
-            for line in block.splitlines():
-                code, units, title = line.split(" ", 2)
-                prefix = next((p for p in TEACHERS if code.startswith(p)), "HUM")
-                if prefix not in faculty:
-                    faculty[prefix] = sample_user(f"sample-ce-{prefix}", TEACHERS[prefix], User.Role.FACULTY)
-                lab = int("(Lab)" in title)
-                subject, _ = Subject.objects.get_or_create(code=code, defaults=dict(
-                    program=program, title=title, description=title, lecture_units=int(units)-lab,
-                    laboratory_units=lab, year_level=level, semester=term.term,
-                    equivalent_code=title.split("(")[1][:-1] if code.startswith("GE-") else "",
-                ))
-                if (subject.program_id != program.pk or subject.total_units != int(units)
-                        or (subject.description or subject.title) != title):
-                    raise CommandError(f"Existing catalog conflict for {code}")
-                section = Section.objects.create(
-                    code=f"C{level}", subject=subject, academic_year=ay, semester=term,
-                    faculty=faculty[prefix], remarks="Sample section",
-                )
-                item = EnrollmentSubject.objects.create(enrollment=enrollment, section=section)
-                mid, final = rng.sample(range(60, 101), 2)
-                Grade.objects.create(
-                    enrollment_subject=item, professor=section.faculty, midterm=Decimal(mid)/20,
-                    final=Decimal(final)/20, final_grade=(Decimal(mid + final) / 40).quantize(Decimal("0.01")),
-                )
-            create_ledger(student, term, term.starts_on or start)
-        student.use_sample_records = True
-        student.curriculum_year = student.curriculum_year or "2018–2019"
-        student.save(update_fields=["use_sample_records", "curriculum_year"])
+        populate_sample(student)
         self.stdout.write("Created prototype sample records.")
+
+
+@transaction.atomic
+def populate_sample(student):
+    """Generate records for a provisioned profile without reading another student's data."""
+    if student.enrollments.filter(is_sample=True).exists() or student.ledgers.filter(is_sample=True).exists():
+        raise CommandError("Sample records already exist. Nothing changed.")
+    program = student.program
+    faculty = {}
+    for index, block in enumerate(COURSES.split("\n\n")):
+        level = index // 2 + 1
+        year = 2023 + level
+        second = index % 2
+        label = f"{year}–{year + 1}"
+        ay = AcademicYear.objects.filter(label__in=[label, label.replace("–", "-")]).first()
+        if not ay:
+            ay = AcademicYear.objects.create(
+                label=label, starts_on=date(year, 8, 1), ends_on=date(year + 1, 5, 31),
+                is_current=index == 4 and not AcademicYear.objects.filter(is_current=True).exists(),
+            )
+        start = date(year + 1, 1, 5) if second else date(year, 8, 10)
+        term, _ = Semester.objects.get_or_create(
+            academic_year=ay, term="2nd" if second else "1st",
+            defaults=dict(starts_on=start, ends_on=start + timedelta(days=132),
+                          is_current=index == 4 and not Semester.objects.filter(is_current=True).exists()),
+        )
+        enrollment = Enrollment.objects.create(
+            student=student, is_sample=True, academic_year=ay, semester=term, status=Enrollment.Status.OFFICIAL,
+            payment_completed=True, year_level=level,
+        )
+        for line in block.splitlines():
+            code, units, title = line.split(" ", 2)
+            prefix = next((p for p in TEACHERS if code.startswith(p)), "HUM")
+            if prefix not in faculty:
+                faculty[prefix] = sample_user(f"sample-ce-{prefix}", TEACHERS[prefix], User.Role.FACULTY)
+            lab = int("(Lab)" in title)
+            subject, _ = Subject.objects.get_or_create(code=code, defaults=dict(
+                program=program, title=title, description=title, lecture_units=int(units)-lab,
+                laboratory_units=lab, year_level=level, semester=term.term,
+                equivalent_code=title.split("(")[1][:-1] if code.startswith("GE-") else "",
+            ))
+            if (subject.program_id != program.pk or subject.total_units != int(units)
+                    or (subject.description or subject.title) != title):
+                raise CommandError(f"Existing catalog conflict for {code}")
+            section, _ = Section.objects.get_or_create(
+                code=f"C{level}", subject=subject, semester=term,
+                defaults=dict(academic_year=ay, faculty=faculty[prefix], remarks="Sample section"),
+            )
+            if section.remarks != "Sample section" or section.faculty_id != faculty[prefix].pk:
+                raise CommandError(f"Existing section conflict for {code}")
+            item = EnrollmentSubject.objects.create(enrollment=enrollment, section=section)
+            mid, final = rng.sample(range(60, 101), 2)
+            Grade.objects.create(
+                enrollment_subject=item, professor=section.faculty, midterm=Decimal(mid)/20,
+                final=Decimal(final)/20, final_grade=(Decimal(mid + final) / 40).quantize(Decimal("0.01")),
+            )
+        create_ledger(student, term, term.starts_on or start)
+    student.use_sample_records = True
+    student.curriculum_year = student.curriculum_year or "2018–2019"
+    student.save(update_fields=["use_sample_records", "curriculum_year"])
