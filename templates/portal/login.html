@@ -1,6 +1,6 @@
 {% extends "portal/base.html" %}
 {% load static %}
-{% block title %}Unofficial Student Portal Demo {% endblock %}
+
 {% block unauthenticated %}
 <main class="login-page">
   <div class="login-brand">
@@ -15,7 +15,7 @@
       <p class="application-period" id="application">The apply button is only enabled during the official application period.</p>
     </div>
     <div class="login-form-panel">
-      <p class="login-prompt"><strong>Unofficial demo</strong><br>Use only your local demo account.</p>
+      <p class="login-prompt"><small>For students or applicants with existing account, you can login here.</p>
       {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
       <form id="login-form" method="post" autocomplete="off" novalidate>{% csrf_token %}
         <label class="form-label" for="{{ form.identifier.id_for_label }}">Email Address/ID Number:</label>
@@ -30,7 +30,7 @@
         </div>
       </form>
       <div class="login-support"><span>Forgot Password? <a href="mailto:portal-help@example.test">Click here</a></span></div>
-      <div class="login-contact">For demo inquiries, email <a href="mailto:portal-help@example.test">portal-help@example.test</a></div>
+      <div class="login-contact">For demo inquiries, email <a href="mailto:portal-help@example.test"> admin.wits@cit.edu</a></div>
     </div>
   </section>
 </main>
