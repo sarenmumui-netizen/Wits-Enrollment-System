@@ -2,7 +2,7 @@ import os
 from secrets import token_urlsafe
 from pathlib import Path
 
-from .database import database_config
+from .database import configured_database
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
@@ -56,14 +56,7 @@ TEMPLATES = [
 WSGI_APPLICATION = "enrollment.wsgi.application"
 ASGI_APPLICATION = "enrollment.asgi.application"
 
-DATABASES = {
-    "default": database_config(
-        os.environ.get("DATABASE_URL", ""),
-        BASE_DIR,
-        on_render=os.environ.get("RENDER") == "true",
-        sslmode=os.environ.get("PGSSLMODE"),
-    )
-}
+DATABASES = {"default": configured_database(BASE_DIR, os.environ)}
 
 AUTH_USER_MODEL = "portal.User"
 AUTH_PASSWORD_VALIDATORS = [
