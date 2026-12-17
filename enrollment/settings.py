@@ -2,6 +2,8 @@ import os
 from secrets import token_urlsafe
 from pathlib import Path
 
+from .database import database_config
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
@@ -54,24 +56,14 @@ TEMPLATES = [
 WSGI_APPLICATION = "enrollment.wsgi.application"
 ASGI_APPLICATION = "enrollment.asgi.application"
 
-DATABASE_URL = os.environ.get("DATABASE_URL", "")
-if DATABASE_URL.startswith(("postgres://", "postgresql://")):
-    from urllib.parse import unquote, urlparse
-
-    database = urlparse(DATABASE_URL)
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": database.path.lstrip("/"),
-            "USER": unquote(database.username or ""),
-            "PASSWORD": unquote(database.password or ""),
-            "HOST": database.hostname or "",
-            "PORT": database.port or "",
-            "OPTIONS": {"sslmode": os.environ.get("PGSSLMODE", "prefer")},
-        }
-    }
-else:
-    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
+DATABASES = {
+    "default": database_config(
+        os.environ.get("DATABASE_URL", ""),
+        BASE_DIR,
+        on_render=os.environ.get("RENDER") == "true",
+        sslmode=os.environ.get("PGSSLMODE"),
+    )
+}
 
 AUTH_USER_MODEL = "portal.User"
 AUTH_PASSWORD_VALIDATORS = [
