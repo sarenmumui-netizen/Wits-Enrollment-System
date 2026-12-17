@@ -112,7 +112,7 @@ class GradeManagementTests(PortalTestCase):
         self.client.force_login(self.student_user)
         page = self.client.get(reverse("dashboard"))
         for text in ("IT101", "IT102", "Taylor Faculty", "C-101"):
-            self.assertContains(page, text)
+            self.assertNotContains(page, text)
         url = reverse("grades") + "?show=1"
         self.assertEqual(self.client.get(url).context["gwa"], Decimal("4.8"))
         grade.final_grade = Decimal("2.4")
@@ -181,17 +181,23 @@ class GradeManagementTests(PortalTestCase):
         self.client.force_login(self.student_user)
         home = reverse("dashboard")
         hidden = self.client.get(home)
-        self.assertContains(hidden, "IT101")
+        self.assertContains(hidden, "WELCOME!")
+        self.assertContains(hidden, reverse("grades"))
+        self.assertNotContains(hidden, "IT101")
         self.assertNotContains(hidden, "Final Grade")
         query = {"year": self.year.pk, "term": "2nd", "show": "1"}
-        page = self.client.get(home, query)
+        dashboard = self.client.get(home, query)
+        self.assertContains(dashboard, "WELCOME!")
+        for text in ("Assigned Subjects", "Grade Details", "Final Grade", "IT102", "<table"):
+            self.assertNotContains(dashboard, text)
+        self.assertNotIn("rows", dashboard.context)
+        page = self.client.get(reverse("grades"), query)
         self.assertContains(page, "IT102")
         self.assertNotContains(page, "IT101")
         self.assertNotContains(page, "4.90")
         self.assertContains(page, "3.40")
         self.assertContains(page, "GWA")
         self.assertEqual(page.context["gwa"], Decimal("3.4"))
-        self.assertEqual(page.context["gwa"], self.client.get(reverse("grades"), query).context["gwa"])
         self.assertNotContains(page, "Manage grade")
 
     def test_admin_enrollment_controls_and_student_lock(self):
@@ -218,9 +224,9 @@ class GradeManagementTests(PortalTestCase):
         self.client.post(reverse("enrollment-remove", args=[self.item.pk]))
         self.assertEqual(list(self.enrollment.enrollment_subjects.all()), [self.item])
         dashboard = self.client.get(reverse("dashboard"))
-        self.assertContains(dashboard, "Enrolled")
-        self.assertContains(dashboard, "Simulated fee payment: Done")
-        self.assertContains(dashboard, "Maximum units: 6")
+        self.assertNotContains(dashboard, "Enrolled")
+        self.assertNotContains(dashboard, "Simulated fee payment: Done")
+        self.assertNotContains(dashboard, "Maximum units: 6")
 
     def test_admin_payment_edit_preserves_assessed_step(self):
         self.enrollment.status = Enrollment.Status.ASSESSED

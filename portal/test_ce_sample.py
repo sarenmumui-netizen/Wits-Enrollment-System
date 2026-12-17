@@ -165,7 +165,8 @@ class SampleTests(TestCase):
             response = self.client.get(reverse(page))
             header, content = response.content.decode().split("</header>", 1)
             self.assertIn("Jamie Example", header, page)
-            self.assertIn("Jamie Example", content.split("<main", 1)[1], page)
+            if page != "dashboard":
+                self.assertIn("Jamie Example", content.split("<main", 1)[1], page)
             self.assertNotContains(response, "Alex Example")
             self.assertContains(response, "Prototype — Sample Records",
                                 count=0 if page in ("dashboard", "profile") else 1)
@@ -197,7 +198,8 @@ class SampleTests(TestCase):
             response = self.client.get(reverse(page))
             header, content = response.content.decode().split("</header>", 1)
             self.assertIn("Riley Jean De Luna", header, page)
-            self.assertIn("Riley Jean De Luna", content.split("<main", 1)[1], page)
+            if page != "dashboard":
+                self.assertIn("Riley Jean De Luna", content.split("<main", 1)[1], page)
             self.assertNotContains(response, "Previous Alias")
             self.assertContains(response, "Prototype — Sample Records",
                                 count=0 if page in ("dashboard", "profile") else 1)

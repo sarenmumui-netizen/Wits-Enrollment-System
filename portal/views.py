@@ -82,14 +82,7 @@ def logout_view(request):
 
 @login_required
 def dashboard(request):
-    notifications = request.user.notifications.filter(is_read=False).count()
-    context = {
-        "announcements": Announcement.objects.filter(is_active=True)[:5],
-        "unread_count": notifications,
-    }
-    if request.user.role == User.Role.STUDENT and hasattr(request.user, "student_profile"):
-        context.update(_academic_records(request, _student(request), dashboard=True))
-    return render(request, "portal/dashboard.html", context)
+    return render(request, "portal/dashboard.html")
 
 
 @login_required
@@ -153,38 +146,17 @@ def grades(request):
     return render(request, "portal/grades.html", dict(selected, student=student, terms=terms))
 
 
-def _grade_summary(rows, show_grades=True):
+def _grade_summary(rows):
     total_units = weighted_total = graded_units = Decimal("0")
     for row in rows:
         units = row.section.subject.total_units
         total_units += units
-        grade = getattr(row, "grade", None) if show_grades else None
+        grade = getattr(row, "grade", None)
         if grade and grade.final_grade is not None:
             weighted_total += units * grade.final_grade
             graded_units += units
     gwa = (weighted_total / graded_units).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if graded_units else None
     return total_units, gwa
-
-
-def _academic_records(request, student, *, dashboard=False):
-    show_grades = request.GET.get("show") == "1"
-    semesters = Semester.objects.filter(enrollment__in=student.portal_enrollments).select_related("academic_year").distinct()
-    semester, years, selected_year, selected_term, term_choices = _semester_filter(request, semesters)
-    enrollment = student.portal_enrollments.filter(semester=semester).first() if semester else None
-    rows = []
-    if enrollment and (dashboard or show_grades):
-        assignments = enrollment.enrollment_subjects.select_related("section__subject", "section__faculty").order_by("section__subject__code")
-        if dashboard:
-            assignments = assignments.prefetch_related("section__schedules")
-        if show_grades:
-            assignments = assignments.select_related("grade__professor")
-        rows = list(assignments)
-    total_units, gwa = _grade_summary(rows, show_grades)
-    return {
-        "student": student, "semesters": semesters, "semester": semester, "rows": rows, "enrollment": enrollment,
-        "show_grades": show_grades, "total_units": total_units, "gwa": gwa,
-        "years": years, "selected_year": selected_year, "selected_term": selected_term, "term_choices": term_choices,
-    }
 
 
 @login_required
