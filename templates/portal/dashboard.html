@@ -10,28 +10,31 @@
   </div>
 </section>
 {% if request.user.role == "student" %}
-<section class="card portal-card mt-3" id="subjects">
+<section class="card portal-card mt-3 dashboard-subjects" id="subjects">
   <div class="card-heading">
     <h2>Assigned Subjects{% if semester %} &middot; {{ semester }}{% endif %}</h2>
     {% if show_grades %}
     <a class="btn btn-maroon" href="?year={{ selected_year|urlencode }}&amp;term={{ selected_term|urlencode }}#subjects">Hide Grades</a>
     {% endif %}
   </div>
-    {% if request.user.role == "student" and request.user.student_profile %}
-        <p class="prototype-note">
-          Unofficial educational demo · {{ student.display_name }} · {{ student.student_number }} · {{ student.program.name }}<br>
-          Admission Status: {{ student.admission_status }} · {{ student.year_level_label }} · Section {{ student.section }}
-          {% if semester %}· {{ semester.academic_year.starts_on.year }} - {{ semester.academic_year.ends_on.year }} · {{ semester.get_term_display }}{% endif %}
-          <br>Maximum units: {{ student.program.maximum_units }}
-          {% if enrollment %}
-            &middot; Enrollment: <strong>{{ enrollment.student_status }}</strong>
-            &middot; Simulated fee payment: {{ enrollment.payment_completed|yesno:"Done,Pending" }}
-          {% endif %}
-        </p>
-    {% endif %}
-  <form method="get" action="#subjects" class="grades-controls mt-2 mb-3">
+  <aside class="dashboard-notice" role="note">
+    <strong>Unofficial educational demo</strong> · Academic and payment records are simulated.
+  </aside>
+  {% if student %}
+    <p class="prototype-note">
+      {{ student.display_name }} · {{ student.student_number }} · {{ student.program.name }}<br>
+      Admission Status: {{ student.admission_status }} · {{ student.year_level_label }} · Section {{ student.section }}
+      {% if semester %}· {{ semester.academic_year.starts_on.year }} - {{ semester.academic_year.ends_on.year }} · {{ semester.get_term_display }}{% endif %}
+      <br>Maximum units: {{ student.program.maximum_units }}
+      {% if enrollment %}
+        &middot; Enrollment: <strong>{{ enrollment.student_status }}</strong>
+        &middot; Simulated fee payment: {{ enrollment.payment_completed|yesno:"Done,Pending" }}
+      {% endif %}
+    </p>
+  {% endif %}
+  <form method="get" action="{% url 'dashboard' %}#subjects" class="dashboard-filters" onchange="this.submit()">
     {% include "portal/grade_filters.html" %}
-    <a class="btn btn-maroon" href="{% url 'grades' %}?year={{ selected_year|urlencode }}&amp;term={{ selected_term|urlencode }}&amp;show=1">Grade Details</a>
+    <button class="btn btn-maroon" type="submit" formaction="{% url 'grades' %}" name="show" value="1">Grade Details</button>
   </form>
   <div class="table-wrap"><table class="table portal-table">
     <thead><tr><th>Subject Code</th><th>Description</th><th>Units</th><th>Section</th><th>Schedule</th><th>Instructor</th>

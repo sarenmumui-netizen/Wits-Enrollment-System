@@ -48,6 +48,9 @@ def run(action):
     executor = MigrationExecutor(connection)
     if executor.migration_plan(executor.loader.graph.leaf_nodes()):
         raise CommandError("Pending migrations on the selected database. No changes made.")
+    if action.startswith("admin-"):
+        call_command("hosted_admin", action.removeprefix("admin-"))
+        return
     call_command("prototype_login", "status")
     if action == "status":
         return
@@ -76,7 +79,8 @@ def run(action):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["status", "setup", "verify"])
+    parser.add_argument("action", choices=["status", "setup", "verify",
+                                           "admin-status", "admin-setup", "admin-verify"])
     try:
         run(parser.parse_args().action)
     except (CommandError, ImproperlyConfigured) as error:
