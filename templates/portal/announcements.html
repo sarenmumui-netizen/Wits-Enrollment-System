@@ -1,6 +1,5 @@
 {% extends "portal/base.html" %}
 {% block title %}Announcements{% endblock %}
-{% block sample_footer %}{% endblock %}
 {% block content %}
 <div class="page-heading"><div><p class="eyebrow">CAMPUS UPDATES</p><h1>Announcements</h1><p class="muted mb-0">Enrollment notices, academic updates, and student reminders.</p></div></div>
 <div class="card portal-card">{% for item in announcements %}<article class="announcement-row"><span class="announcement-icon"><i class="fa-solid fa-bullhorn"></i></span><div><span class="badge-soft">{{ item.category }}</span><h3>{{ item.title }}</h3><p class="announcement-body">{{ item.body|linebreaksbr }}</p><small>{{ item.published_at|date:"M d, Y · g:i A" }}</small></div></article>{% empty %}<div class="empty-state"><i class="fa-solid fa-bullhorn"></i><p>No announcements posted yet.</p></div>{% endfor %}</div>

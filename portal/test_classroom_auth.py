@@ -67,7 +67,7 @@ class ClassroomLoginTests(TestCase):
                                  "term": semester.term}, secure=True)
             self.assertEqual(str(account.context["totals"]["charges"]), "56796.89")
             self.assertEqual(account.context["totals"]["balance"], 0)
-            self.assertContains(account, "Prototype — Sample Records", count=1)
+            self.assertNotContains(account, "Prototype — Sample Records")
         self.assertEqual(client.get(reverse("admin:index"), secure=True).status_code, 302)
 
     def test_fill_empty_preserves_login_and_prevents_duplicates(self):

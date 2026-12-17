@@ -90,7 +90,7 @@ class SampleTests(TestCase):
             self.assertNotContains(account, "ledger-breakdown")
             self.assertContains(self.client.get(reverse("statement"), params), "Semester totals")
             self.assertContains(account, '<h2 class="ledger-title">Student Ledger</h2>')
-            self.assertContains(account, "Prototype — Sample Records", count=1)
+            self.assertNotContains(account, "Prototype — Sample Records")
             self.assertEqual(len(set(references)), len(references))
             for i in range(4):
                 self.assertEqual(rows[2*i+4].credit + rows[2*i+5].credit,
@@ -168,8 +168,7 @@ class SampleTests(TestCase):
             if page != "dashboard":
                 self.assertIn("Jamie Example", content.split("<main", 1)[1], page)
             self.assertNotContains(response, "Alex Example")
-            self.assertContains(response, "Prototype — Sample Records",
-                                count=0 if page in ("dashboard", "profile") else 1)
+            self.assertNotContains(response, "Prototype — Sample Records")
         self.client.post(reverse("profile"), {"contact_number": "555", "sample_display_name": "Changed"})
         student.refresh_from_db()
         self.assertEqual(student.display_name, "Jamie Example")
@@ -201,8 +200,7 @@ class SampleTests(TestCase):
             if page != "dashboard":
                 self.assertIn("Riley Jean De Luna", content.split("<main", 1)[1], page)
             self.assertNotContains(response, "Previous Alias")
-            self.assertContains(response, "Prototype — Sample Records",
-                                count=0 if page in ("dashboard", "profile") else 1)
+            self.assertNotContains(response, "Prototype — Sample Records")
 
     def test_mixed_profile_alias_cannot_overwrite_underlying_name(self):
         student = self.student

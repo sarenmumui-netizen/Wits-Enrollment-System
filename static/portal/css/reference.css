@@ -660,7 +660,6 @@ body:has(.login-page) { margin: 0; }
   .main-content { width: 100%; margin: 0; padding: 0; }
 }
 
-.sample-label { color: #73303a; font-size: 12px; font-weight: 600; }
 @media print { .main-content .footer { display: flex !important; color: black; } }
 .semester-record { margin-top: 14px; border-top: 1px solid #ddd; }
 .semester-record summary { cursor: pointer; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 8px 0; font-size: 12px; }
